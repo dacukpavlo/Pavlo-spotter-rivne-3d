@@ -1664,7 +1664,7 @@
             scene.add(branchWire);
           });
           const crossRoad = new THREE.Mesh(
-            new THREE.PlaneGeometry(76, 12),
+            new THREE.PlaneGeometry(76, 22),
             new THREE.MeshLambertMaterial({ map: makeRoadTex() })
           );
           crossRoad.rotation.x = -Math.PI / 2;
@@ -1674,7 +1674,7 @@
           const junctionEdgeMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0 });
           [-1, 1].forEach(side => {
             const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(72, 0.025, 0.12), junctionEdgeMat);
-            edgeLine.position.set(0, 0.025, iz + side * 5.8);
+            edgeLine.position.set(0, 0.025, iz + side * 10.8);
             scene.add(edgeLine);
           });
 
@@ -2634,7 +2634,7 @@
             if (Math.abs(state.speed) > 0.08) {
               const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
               // A long trolleybus has a modest steering lock; reduce it as speed rises.
-              const nearJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 8.5);
+              const nearJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 13.0);
               const maxWheelAngle = nearJunction
                 ? 0.44 - speedRatio * 0.20
                 : 0.060 - speedRatio * 0.032;
@@ -2671,7 +2671,7 @@
           // Soft road-edge limit: ease the vehicle away from the curb instead of
           // clamping its position abruptly, which used to feel like a collision.
           const atCrossStreet = intersections.some(it =>
-            Math.abs(it.z - trolley.position.z) < 7.2 &&
+            Math.abs(it.z - trolley.position.z) < 12.5 &&
             Math.abs(state.heading) > 0.22
           );
           const roadMinX = atCrossStreet ? -34.0 : -5.45;
@@ -2684,7 +2684,7 @@
 
           // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
           const turningOnBranch = intersections.some(it =>
-            Math.abs(it.z - trolley.position.z) < 8.0 && Math.abs(Math.sin(state.heading)) > 0.72
+            Math.abs(it.z - trolley.position.z) < 12.0 && Math.abs(Math.sin(state.heading)) > 0.72
           );
           const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
           if (state.polesRaised && !turningOnBranch &&
@@ -2703,7 +2703,7 @@
           polePivots.forEach((piv, idx) => {
             const laneOffset = idx === 0 ? -WIRE_SEP / 2 : WIRE_SEP / 2;
             const onBranchWire = intersections.some(it =>
-              Math.abs(it.z - headWorld.z) < 8.0 && Math.abs(state.heading) > 0.62
+              Math.abs(it.z - headWorld.z) < 12.0 && Math.abs(state.heading) > 0.62
             );
             const targetWorldX = onBranchWire
               ? headWorld.x + Math.sin(state.heading) * POLE_LEN * 0.92
