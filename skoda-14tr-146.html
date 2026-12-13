@@ -845,7 +845,7 @@
 
             // Street-facing shopfronts break up the repeating block pattern:
             // dark entrance glazing and a compact local-business sign band.
-            if (Math.abs(z) % 78 === 0) {
+            if (Math.abs(z - 6) % 78 === 0) {
               const facadeX = side * 13.92;
               const door = new THREE.Mesh(
                 new THREE.BoxGeometry(0.10, 2.05, 1.35),
