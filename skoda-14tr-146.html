@@ -1964,6 +1964,7 @@
           hazardOn: false,
           polesRaised: true,
           poleRaiseAmt: 1.0,
+          reverseGear: false,
           oncomingTimer: 0,
           oncomingWarned: false,
           collisionCooldown: 0,
@@ -1982,7 +1983,6 @@
         const controls = {
           gas: false,
           brake: false,
-          reverse: false,
           left: false,
           right: false
         };
@@ -2150,6 +2150,22 @@
           }
         }
 
+        function toggleReverseGear() {
+          if (state.gameOver) return;
+          if (Math.abs(state.speed) > 0.6) {
+            showToast('Спочатку повністю зупиніться, щоб увімкнути задній хід', false);
+            return;
+          }
+          state.reverseGear = !state.reverseGear;
+          const btn = document.getElementById('btn-reverse');
+          if (btn) {
+            btn.className = state.reverseGear
+              ? 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-400 border-2 border-amber-200 text-slate-950 flex flex-col items-center justify-center shadow-lg'
+              : 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
+          }
+          showToast(state.reverseGear ? '↩️ Задній хід увімкнено — натисніть ГАЗ' : '➡️ Передній хід увімкнено', false);
+        }
+
         function togglePoles() {
           try { audio.init(); } catch (e) {}
           if (state.camMode === 3) {
@@ -2308,6 +2324,9 @@
           state.doorOpenAmt = 0;
           state.polesRaised = true;
           state.poleRaiseAmt = 1.0;
+          state.reverseGear = false;
+          const reverseBtn = document.getElementById('btn-reverse');
+          if (reverseBtn) reverseBtn.className = 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
           state.oncomingTimer = 0;
           state.oncomingWarned = false;
           policeGroup.visible = false;
@@ -2344,13 +2363,13 @@
         // =========================================================================
         // 11. INPUT BINDINGS (MULTITOUCH PEDALS, VIRTUAL JOYSTICK, DRAG LOOK, KEYS)
         // =========================================================================
-        const tapAssist = { gas: -1, brake: -1, reverse: -1, left: -1, right: -1 };
+        const tapAssist = { gas: -1, brake: -1, left: -1, right: -1 };
         function bindHoldButton(el, keyName) {
           if (!el) return;
           let pressedAt = 0;
           let lastPointerUpAt = 0;
           const pulseForTap = () => keyName === 'gas' ? 2.4 :
-            keyName === 'brake' ? 0.45 : keyName === 'reverse' ? 0.9 : 0.22;
+            keyName === 'brake' ? 0.45 : 0.22;
           const down = (e) => {
             e.preventDefault();
             try { audio.init(); } catch (err) {}
@@ -2394,7 +2413,6 @@
 
         bindHoldButton(document.getElementById('btn-gas'), 'gas');
         bindHoldButton(document.getElementById('btn-brake'), 'brake');
-        bindHoldButton(document.getElementById('btn-reverse'), 'reverse');
         bindHoldButton(document.getElementById('btn-left'), 'left');
         bindHoldButton(document.getElementById('btn-right'), 'right');
 
@@ -2403,6 +2421,7 @@
         document.getElementById('btn-lights').addEventListener('click', toggleLights);
         document.getElementById('btn-hazard').addEventListener('click', toggleHazard);
         document.getElementById('btn-poles').addEventListener('click', togglePoles);
+        document.getElementById('btn-reverse').addEventListener('click', toggleReverseGear);
         document.getElementById('btn-street-poles').addEventListener('click', togglePoles);
         document.getElementById('btn-board-cab').addEventListener('click', () => setCameraMode(0));
 
@@ -2539,7 +2558,7 @@
           const k = e.key.toLowerCase();
           if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') { controls.gas = true; e.preventDefault(); }
           if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') { controls.brake = true; e.preventDefault(); }
-          if (k === 'r' || k === 'к') { controls.reverse = true; e.preventDefault(); }
+          if ((k === 'r' || k === 'к') && !e.repeat) { toggleReverseGear(); e.preventDefault(); }
           if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') { controls.left = true; e.preventDefault(); }
           if (k === 'd' || k === 'в' || e.key === 'ArrowRight') { controls.right = true; e.preventDefault(); }
           if ((k === 'e' || k === 'у') && !e.repeat) toggleDoors();
@@ -2563,7 +2582,6 @@
           const k = e.key.toLowerCase();
           if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') controls.gas = false;
           if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') controls.brake = false;
-          if (k === 'r' || k === 'к') controls.reverse = false;
           if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') controls.left = false;
           if (k === 'd' || k === 'в' || e.key === 'ArrowRight') controls.right = false;
           if (k === 'h' || k === 'р') {
@@ -2615,14 +2633,14 @@
           const canDrive = state.started && !state.gameOver && state.camMode !== 3;
           const maxForwardSpeed = 13.9; // 50 km/h
           if (canDrive) {
-            if (controls.reverse && !state.doorsOpen && state.polesRaised) {
+            if (controls.gas && !state.doorsOpen && state.polesRaised) {
               state.brakeStopHold = 0;
-              if (state.speed > 0.04) state.speed = Math.max(0, state.speed - 5.0 * dt);
-              else state.speed = Math.max(-4.2, state.speed - 1.15 * dt);
-            } else if (controls.gas && !state.doorsOpen && state.polesRaised) {
-              state.brakeStopHold = 0;
-              if (state.speed < -0.04) state.speed = Math.min(0, state.speed + 5.0 * dt);
-              else {
+              if (state.reverseGear) {
+                if (state.speed > 0.04) state.speed = Math.max(0, state.speed - 5.0 * dt);
+                else state.speed = Math.max(-4.2, state.speed - 1.15 * dt);
+              } else if (state.speed < -0.04) {
+                state.speed = Math.min(0, state.speed + 5.0 * dt);
+              } else {
                 const accelRate = state.speed < 2.5 ? 1.55 : 1.05;
                 state.speed += accelRate * dt;
               }
@@ -3181,13 +3199,23 @@
           } else if (state.camMode === 2) {
             driverKolya.visible = true;
             const yaw = state.heading + state.lookYaw;
-            const dist = 12.2;
-            camera.position.set(
-              trolley.position.x + Math.sin(yaw) * dist,
-              4.65 - state.lookPitch * 4.0,
-              trolley.position.z - Math.cos(yaw) * dist
-            );
-            camera.lookAt(trolley.position.x, 2.05, trolley.position.z + 2.0);
+            if (state.doorsOpen) {
+              // Curb-side view during passenger exchange; keeps the doors and walking passengers in frame.
+              camera.position.set(
+                trolley.position.x - Math.cos(yaw) * 9.2,
+                3.45,
+                trolley.position.z + Math.sin(yaw) * 9.2
+              );
+              camera.lookAt(trolley.position.x, 1.35, trolley.position.z);
+            } else {
+              const dist = 12.2;
+              camera.position.set(
+                trolley.position.x + Math.sin(yaw) * dist,
+                4.65 - state.lookPitch * 4.0,
+                trolley.position.z - Math.cos(yaw) * dist
+              );
+              camera.lookAt(trolley.position.x, 2.05, trolley.position.z + 2.0);
+            }
           } else {
             driverKolya.visible = false;
             camera.position.copy(state.walkerPos);
