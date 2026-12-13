@@ -1,0 +1,2950 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Водій Тролейбуса 3D: Škoda 14Tr №146 — м. Рівне</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #0b1224;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    #game-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    .glass-hud {
+      background: rgba(15, 23, 42, 0.86);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+    }
+    .tap-btn {
+      transition: transform 0.08s ease, background-color 0.12s ease, border-color 0.12s ease;
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+    .tap-btn:active, .tap-btn.pressed {
+      transform: scale(0.94);
+    }
+    #joy-base {
+      touch-action: none;
+    }
+    @keyframes pulseSiren {
+      0%, 100% { box-shadow: 0 0 18px rgba(239, 68, 68, 0.75); border-color: rgba(239, 68, 68, 0.95); }
+      50% { box-shadow: 0 0 18px rgba(59, 130, 246, 0.75); border-color: rgba(59, 130, 246, 0.95); }
+    }
+    .siren-alert {
+      animation: pulseSiren 0.65s infinite;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full">
+
+  <!-- Fullscreen 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- TOP HUD (Shown after start) -->
+  <div id="hud-top" class="hidden fixed top-2 left-2 right-2 z-20 flex flex-col gap-1.5 pointer-events-none">
+    <!-- Main Status Bar with left inset for host close button -->
+    <div class="glass-hud rounded-2xl pl-12 pr-2 py-1.5 flex items-center justify-between gap-1.5 pointer-events-auto">
+      <div class="flex items-center gap-2 min-w-0">
+        <div id="hud-route-badge" class="w-8 h-8 rounded-xl bg-white text-red-600 font-black text-lg flex items-center justify-center shrink-0 border-2 border-red-500 shadow">7</div>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold text-white truncate">Škoda 14Tr №146 • Рівне</div>
+          <div id="hud-stop-label" class="text-[11px] font-semibold text-amber-300 truncate">Зупинка: Льонокомбінат</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1 shrink-0">
+        <div class="px-2 py-1 rounded-xl bg-slate-800/90 border border-white/10 text-[11px] font-bold flex items-center gap-1">
+          <span>👥</span>
+          <span id="hud-pax" class="text-emerald-400">6/14</span>
+        </div>
+        <div class="px-2 py-1 rounded-xl bg-slate-800/90 border border-white/10 text-[11px] font-bold flex items-center gap-1">
+          <span>💰</span>
+          <span id="hud-cash" class="text-amber-300">200 ₴</span>
+        </div>
+        <div id="hud-points-pill" class="px-2 py-1 rounded-xl bg-slate-800/90 border border-white/10 text-[11px] font-bold flex items-center gap-1" title="Штрафні бали ПДР">
+          <span>🛡️</span>
+          <span id="hud-points" class="text-sky-300">0/5</span>
+        </div>
+        <button id="btn-menu" type="button" class="tap-btn w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center justify-center shadow" aria-label="Меню">☰</button>
+      </div>
+    </div>
+
+    <!-- 4 Camera Mode Switcher -->
+    <div class="flex justify-center pointer-events-auto">
+      <div class="glass-hud rounded-2xl p-1 flex items-center gap-1">
+        <button type="button" data-cam="0" class="cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold bg-blue-600 text-white">1 Кабіна</button>
+        <button type="button" data-cam="1" class="cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10">2 Салон</button>
+        <button type="button" data-cam="2" class="cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10">3 Зовні</button>
+        <button type="button" data-cam="3" class="cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10">4 Надвір</button>
+      </div>
+    </div>
+
+    <!-- Center Toast Banner (Greetings, ПДР warnings, Stop status) -->
+    <div id="toast-box" class="hidden self-center glass-hud rounded-2xl px-3.5 py-1.5 text-center max-w-[92vw]">
+      <div id="toast-text" class="text-xs font-extrabold text-white"></div>
+    </div>
+  </div>
+
+  <!-- BOTTOM HUD (Shown after start) -->
+  <div id="hud-bottom" class="hidden fixed bottom-2 left-2 right-2 z-20 flex flex-col gap-2 pointer-events-none">
+    <!-- Instrument & Action Strip -->
+    <div class="glass-hud rounded-2xl px-2.5 py-1.5 flex items-center justify-between gap-1.5 pointer-events-auto">
+      <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-baseline gap-1">
+          <span id="hud-speed" class="text-xl font-black text-white tabular-nums">0</span>
+          <span class="text-[10px] font-bold text-slate-400">км/год</span>
+        </div>
+        <div class="h-4 w-px bg-white/15"></div>
+        <div id="hud-volt" class="text-xs font-extrabold text-emerald-400 tabular-nums">600 V</div>
+      </div>
+
+      <div class="flex items-center gap-1 overflow-x-auto">
+        <button id="btn-doors" type="button" class="tap-btn px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-[11px] font-extrabold text-white flex items-center gap-1 shrink-0">
+          <span>🚪</span>
+          <span>Двері</span>
+        </button>
+        <button id="btn-flash" type="button" class="tap-btn px-2 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-[11px] font-extrabold text-amber-200 flex items-center gap-1 shrink-0" title="Блимнути фарами (F)">
+          <span>🔦</span>
+          <span class="hidden sm:inline">Блим</span>
+        </button>
+        <button id="btn-horn" type="button" class="tap-btn px-2 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-[11px] font-extrabold text-amber-300 flex items-center gap-1 shrink-0" title="Сигнал (H)">
+          <span>📯</span>
+          <span class="hidden sm:inline">Сигнал</span>
+        </button>
+        <button id="btn-lights" type="button" class="tap-btn w-8 h-8 rounded-xl bg-slate-800 border border-white/15 text-xs flex items-center justify-center shrink-0" title="Фари (L)">💡</button>
+        <button id="btn-hazard" type="button" class="tap-btn w-8 h-8 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold flex items-center justify-center shrink-0" title="Аварійка (Z)">◀▶</button>
+        <button id="btn-poles" type="button" class="tap-btn w-8 h-8 rounded-xl bg-emerald-600/85 border border-emerald-400 text-xs flex items-center justify-center shrink-0" title="Штанги на проводи (P)">⚡</button>
+      </div>
+    </div>
+
+    <!-- Driving Controls (Steer Left/Right + Brake/Gas) -->
+    <div id="drive-controls" class="flex items-end justify-between gap-2 pointer-events-none">
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-left" type="button" class="tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl glass-hud flex items-center justify-center text-2xl font-black text-white active:bg-blue-600/60" aria-label="Вліво">◀</button>
+        <button id="btn-right" type="button" class="tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl glass-hud flex items-center justify-center text-2xl font-black text-white active:bg-blue-600/60" aria-label="Вправо">▶</button>
+      </div>
+
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btn-brake" type="button" class="tap-btn w-20 h-16 sm:w-24 sm:h-20 rounded-2xl bg-red-600/90 border-2 border-red-400 flex flex-col items-center justify-center shadow-lg">
+          <span class="text-xs sm:text-sm font-black text-white">ГАЛЬМО</span>
+          <span class="text-[10px] font-bold text-red-100">[S / Пробіл]</span>
+        </button>
+        <button id="btn-gas" type="button" class="tap-btn w-20 h-16 sm:w-24 sm:h-20 rounded-2xl bg-emerald-600/90 border-2 border-emerald-400 flex flex-col items-center justify-center shadow-lg">
+          <span class="text-xs sm:text-sm font-black text-white">ГАЗ</span>
+          <span class="text-[10px] font-bold text-emerald-100">[W]</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Walking Controls (Shown only in Mode 4 Надвір) -->
+    <div id="street-controls" class="hidden flex items-end justify-between gap-2 pointer-events-none">
+      <div id="joy-base" class="w-24 h-24 rounded-full glass-hud relative flex items-center justify-center pointer-events-auto">
+        <div id="joy-knob" class="w-10 h-10 rounded-full bg-blue-500 border-2 border-white shadow-md pointer-events-none"></div>
+      </div>
+
+      <div class="flex flex-col gap-2 pointer-events-auto">
+        <button id="btn-street-poles" type="button" class="tap-btn px-3.5 py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-extrabold text-xs shadow-lg">⚡ Поправити штанги</button>
+        <button id="btn-board-cab" type="button" class="tap-btn px-3.5 py-2.5 rounded-2xl bg-blue-600 text-white font-extrabold text-xs shadow-lg">🚍 Сісти в кабіну</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- START SCREEN MODAL -->
+  <div id="start-modal" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass-hud rounded-3xl p-5 max-w-md w-full text-center border border-white/20">
+      <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-600/30 border border-blue-400/40 text-[11px] font-bold text-sky-200 mb-2">
+        <span>🇺🇦 м. Рівне</span>
+        <span>•</span>
+        <span>Борт №146</span>
+      </div>
+      <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1">Škoda 14Tr №146</h1>
+      <p class="text-xs text-slate-300 mb-3 leading-relaxed">
+        3D-симулятор водія тролейбуса Рівного. Камера водія дивиться вперед крізь лобове скло, а з пасажирського салону видно кабіну та дорогу. Дотримуйся ПДР і стеж за штангами!
+      </p>
+
+      <!-- Route Selector -->
+      <div class="grid grid-cols-2 gap-2 mb-3 text-left">
+        <button id="start-route-7" type="button" class="tap-btn p-2.5 rounded-2xl bg-blue-600/45 border-2 border-blue-400 text-xs font-bold text-white">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <span class="px-1.5 py-0.2 rounded bg-white text-red-600 font-black">7</span>
+            <span>Маршрут №7</span>
+          </div>
+          <div class="text-[10px] text-sky-200 truncate">Льонокомбінат — Ювілейний</div>
+        </button>
+        <button id="start-route-2" type="button" class="tap-btn p-2.5 rounded-2xl bg-slate-800/80 border border-white/15 text-xs font-bold text-slate-300">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <span class="px-1.5 py-0.2 rounded bg-white text-red-600 font-black">2</span>
+            <span>Маршрут №2</span>
+          </div>
+          <div class="text-[10px] text-slate-400 truncate">Боярка — Льонокомбінат</div>
+        </button>
+      </div>
+
+      <!-- Weather Selector -->
+      <div class="grid grid-cols-4 gap-1.5 mb-4">
+        <button type="button" data-start-w="0" class="start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-blue-600/45 border border-blue-400 text-[11px] font-bold text-white">☀️ День</button>
+        <button type="button" data-start-w="1" class="start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-slate-800/80 border border-white/15 text-[11px] font-bold text-slate-300">🌅 Вечір</button>
+        <button type="button" data-start-w="2" class="start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-slate-800/80 border border-white/15 text-[11px] font-bold text-slate-300">🌙 Ніч</button>
+        <button type="button" data-start-w="3" class="start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-slate-800/80 border border-white/15 text-[11px] font-bold text-slate-300">❄️ Зима</button>
+      </div>
+
+      <button
+        id="btn-start-game"
+        type="button"
+        class="tap-btn w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-blue-600 to-emerald-500 hover:from-blue-500 hover:to-emerald-400 text-white font-black text-base shadow-xl border border-white/25"
+      >
+        ► ВИЇХАТИ НА МАРШРУТ
+      </button>
+
+      <div id="engine-status-badge" class="mt-2.5 text-[11px] font-semibold text-emerald-300">
+        ✅ Тролейбус №146 під напругою 600 В
+      </div>
+    </div>
+  </div>
+
+  <!-- PAUSE / SETTINGS MENU MODAL -->
+  <div id="menu-modal" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
+    <div class="glass-hud rounded-3xl p-5 max-w-sm w-full border border-white/20">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-lg font-black text-white">Меню рейсу №146</h2>
+        <button id="btn-close-menu" type="button" class="tap-btn w-8 h-8 rounded-xl bg-slate-800 text-white font-bold">✕</button>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button id="btn-toggle-route" type="button" class="tap-btn w-full py-2.5 px-3 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-white text-left">
+          🔄 Змінити маршрут (№7 / №2)
+        </button>
+        <button id="btn-weather" type="button" class="tap-btn w-full py-2.5 px-3 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-white text-left">
+          ☀️ Погода: День
+        </button>
+        <button id="btn-toggle-sound" type="button" class="tap-btn w-full py-2.5 px-3 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-white text-left">
+          🔊 Звук двигуна та сигналу: УВІМК
+        </button>
+        <button id="btn-alarm" type="button" class="tap-btn w-full py-2.5 px-3 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold text-amber-300 text-left">
+          🚨 Охоронна сигналка (пікалка)
+        </button>
+        <button id="btn-reset-line" type="button" class="tap-btn w-full py-2.5 px-3 rounded-xl bg-blue-600/80 border border-blue-400 text-xs font-bold text-white text-left">
+          ⚡ Повернути тролейбус на свою смугу
+        </button>
+      </div>
+
+      <div class="mt-3 pt-3 border-t border-white/10 text-[11px] text-slate-300 leading-relaxed">
+        <strong>Керування з клавіатури:</strong> W/S — газ/гальмо, A/D — кермо, E — двері, F — блимнути фарами, H — сигнал, P — штанги, 1–4 — камери.
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER / POLICE & COURT MODAL -->
+  <div id="gameover-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-hud siren-alert rounded-3xl p-5 max-w-md w-full border-2 border-red-500 text-center">
+      <div class="text-3xl mb-1">🚓⚖️</div>
+      <h2 id="go-title" class="text-xl font-black text-red-400 mb-1">РЕЙС ПРИПИНЕНО ПОЛІЦІЄЮ</h2>
+      <p id="go-reason" class="text-xs text-slate-200 mb-3"></p>
+
+      <div id="go-fines-list" class="max-h-36 overflow-y-auto text-left bg-slate-900/90 rounded-2xl p-2.5 mb-3 border border-white/10 text-[11px] space-y-1"></div>
+
+      <div class="flex items-center justify-between text-xs font-bold bg-slate-800/80 rounded-xl px-3 py-2 mb-4">
+        <span>Залишок каси: <strong id="go-cash" class="text-amber-300">0 ₴</strong></span>
+        <span>Штрафні бали: <strong id="go-pts" class="text-red-400">5/5</strong></span>
+      </div>
+
+      <button id="btn-restart-shift" type="button" class="tap-btn w-full py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-black text-sm shadow-lg">
+        🔄 ПОЧАТИ НОВУ ЗМІНУ
+      </button>
+    </div>
+  </div>
+
+  <!-- INSTANT UI HANDLERS + MULTI-CDN THREE.JS LOADER -->
+  <script>
+    window.__selectedRouteOnStart = 7;
+    window.__selectedWeatherOnStart = 0;
+    window.__pendingLaunch = false;
+
+    function updateStartRouteUI(num) {
+      window.__selectedRouteOnStart = num;
+      const r7 = document.getElementById('start-route-7');
+      const r2 = document.getElementById('start-route-2');
+      if (r7 && r2) {
+        r7.className = num === 7
+          ? 'tap-btn p-2.5 rounded-2xl bg-blue-600/45 border-2 border-blue-400 text-xs font-bold text-white'
+          : 'tap-btn p-2.5 rounded-2xl bg-slate-800/80 border border-white/15 text-xs font-bold text-slate-300';
+        r2.className = num === 2
+          ? 'tap-btn p-2.5 rounded-2xl bg-blue-600/45 border-2 border-blue-400 text-xs font-bold text-white'
+          : 'tap-btn p-2.5 rounded-2xl bg-slate-800/80 border border-white/15 text-xs font-bold text-slate-300';
+      }
+      if (window.__setRouteFn) window.__setRouteFn(num);
+    }
+
+    function updateStartWeatherUI(wIdx) {
+      window.__selectedWeatherOnStart = wIdx;
+      document.querySelectorAll('.start-w-btn').forEach(btn => {
+        const active = Number(btn.dataset.startW) === wIdx;
+        btn.className = active
+          ? 'start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-blue-600/45 border border-blue-400 text-[11px] font-bold text-white'
+          : 'start-w-btn tap-btn py-1.5 px-1 rounded-xl bg-slate-800/80 border border-white/15 text-[11px] font-bold text-slate-300';
+      });
+      if (window.__setWeatherFn) window.__setWeatherFn(wIdx);
+    }
+
+    document.getElementById('start-route-7').addEventListener('click', () => updateStartRouteUI(7));
+    document.getElementById('start-route-2').addEventListener('click', () => updateStartRouteUI(2));
+    document.querySelectorAll('.start-w-btn').forEach(btn => {
+      btn.addEventListener('click', () => updateStartWeatherUI(Number(btn.dataset.startW)));
+    });
+
+    const startBtnEl = document.getElementById('btn-start-game');
+    const handleStartTrigger = (e) => {
+      if (e) e.preventDefault();
+      if (window.__launchTrolleyGame) {
+        window.__launchTrolleyGame();
+      } else {
+        window.__pendingLaunch = true;
+        const badge = document.getElementById('engine-status-badge');
+        if (badge) badge.textContent = '⚡ Завантажуємо 3D-світ Рівного...';
+      }
+    };
+    // One activation path only: click covers mouse, touch and keyboard.
+    startBtnEl.addEventListener('click', handleStartTrigger);
+
+    (function loadThreeMultiCDN() {
+      const urls = [
+        'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js',
+        'https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js',
+        'https://unpkg.com/three@0.128.0/build/three.min.js'
+      ];
+      let idx = 0;
+      function tryNext() {
+        if (window.THREE) {
+          initGameWorld();
+          return;
+        }
+        if (idx >= urls.length) {
+          const badge = document.getElementById('engine-status-badge');
+          if (badge) badge.textContent = '⚠️ Перевірте підключення до інтернету для 3D-рушія';
+          return;
+        }
+        const s = document.createElement('script');
+        s.src = urls[idx++];
+        s.async = true;
+        s.onload = () => {
+          if (window.THREE) initGameWorld();
+          else tryNext();
+        };
+        s.onerror = tryNext;
+        document.head.appendChild(s);
+      }
+      tryNext();
+    })();
+  </script>
+
+  <!-- MAIN 3D SIMULATION ENGINE -->
+  <script>
+    function initGameWorld() {
+      if (window.__worldInitialized) return;
+      window.__worldInitialized = true;
+
+      try {
+        // =========================================================================
+        // 1. WEB AUDIO SYNTHESIZER (ŠKODA 14TR THYRISTOR DRIVE, HORN, DOORS, SIREN)
+        // =========================================================================
+        class TrolleyAudio {
+          constructor() {
+            this.ctx = null;
+            this.enabled = true;
+            this.motorOsc = null;
+            this.motorGain = null;
+            this.hornOsc1 = null;
+            this.hornOsc2 = null;
+            this.hornGain = null;
+          }
+          init() {
+            if (this.ctx) {
+              if (this.ctx.state === 'suspended') this.ctx.resume();
+              return;
+            }
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+
+            this.motorOsc = this.ctx.createOscillator();
+            this.motorOsc.type = 'sawtooth';
+            this.motorOsc.frequency.value = 55;
+            const filter = this.ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.value = 320;
+            this.motorGain = this.ctx.createGain();
+            this.motorGain.gain.value = 0.0;
+            this.motorOsc.connect(filter);
+            filter.connect(this.motorGain);
+            this.motorGain.connect(this.ctx.destination);
+            this.motorOsc.start();
+          }
+          updateMotor(speedAbs, activePower) {
+            if (!this.ctx || !this.motorGain || !this.motorOsc) return;
+            if (!this.enabled || speedAbs < 0.2) {
+              this.motorGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+              return;
+            }
+            const freq = 58 + speedAbs * 11 + (activePower ? 18 : 0);
+            const vol = Math.min(0.06, 0.015 + speedAbs * 0.0022);
+            this.motorOsc.frequency.setTargetAtTime(freq, this.ctx.currentTime, 0.06);
+            this.motorGain.gain.setTargetAtTime(vol, this.ctx.currentTime, 0.08);
+          }
+          startHorn(f1, f2) {
+            if (!this.enabled) return;
+            this.init();
+            if (!this.ctx || this.hornOsc1) return;
+            const now = this.ctx.currentTime;
+            this.hornOsc1 = this.ctx.createOscillator();
+            this.hornOsc2 = this.ctx.createOscillator();
+            this.hornOsc1.type = 'sawtooth';
+            this.hornOsc2.type = 'triangle';
+            this.hornOsc1.frequency.setValueAtTime(f1 || 310, now);
+            this.hornOsc2.frequency.setValueAtTime(f2 || 390, now);
+            this.hornGain = this.ctx.createGain();
+            this.hornGain.gain.setValueAtTime(0.001, now);
+            this.hornGain.gain.exponentialRampToValueAtTime(0.11, now + 0.04);
+            this.hornOsc1.connect(this.hornGain);
+            this.hornOsc2.connect(this.hornGain);
+            this.hornGain.connect(this.ctx.destination);
+            this.hornOsc1.start(now);
+            this.hornOsc2.start(now);
+          }
+          stopHorn() {
+            if (!this.ctx || !this.hornOsc1) return;
+            const now = this.ctx.currentTime;
+            try {
+              this.hornGain.gain.setTargetAtTime(0.0001, now, 0.03);
+              const o1 = this.hornOsc1;
+              const o2 = this.hornOsc2;
+              setTimeout(() => {
+                try { o1.stop(); o2.stop(); } catch (e) {}
+              }, 90);
+            } catch (e) {}
+            this.hornOsc1 = null;
+            this.hornOsc2 = null;
+            this.hornGain = null;
+          }
+          playBeep(freq, dur, type, vol) {
+            if (!this.enabled) return;
+            this.init();
+            if (!this.ctx) return;
+            const now = this.ctx.currentTime;
+            const osc = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            osc.type = type || 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            g.gain.setValueAtTime(vol || 0.08, now);
+            g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+            osc.connect(g);
+            g.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + dur + 0.02);
+          }
+          playDoubleHorn(baseF) {
+            const f = baseF || 330;
+            this.playBeep(f, 0.12, 'sawtooth', 0.08);
+            setTimeout(() => this.playBeep(f * 1.25, 0.18, 'sawtooth', 0.08), 160);
+          }
+          playRelayClick() {
+            this.playBeep(950, 0.03, 'square', 0.04);
+          }
+          playCoin() {
+            this.playBeep(1180, 0.08, 'sine', 0.07);
+            setTimeout(() => this.playBeep(1580, 0.14, 'sine', 0.07), 75);
+          }
+          playDoorHiss() {
+            this.playBeep(190, 0.35, 'triangle', 0.06);
+          }
+          playFineSiren() {
+            this.playBeep(680, 0.18, 'sawtooth', 0.09);
+            setTimeout(() => this.playBeep(510, 0.22, 'sawtooth', 0.09), 200);
+          }
+          playAlarmChirp() {
+            this.playBeep(1450, 0.09, 'square', 0.07);
+            setTimeout(() => this.playBeep(1450, 0.09, 'square', 0.07), 140);
+          }
+        }
+        const audio = new TrolleyAudio();
+
+        // =========================================================================
+        // 2. PROCEDURAL HD CANVAS TEXTURES
+        // =========================================================================
+        function makeTextTex(text, fg, bg, font, w, h, borderCol) {
+          const c = document.createElement('canvas');
+          c.width = w || 256;
+          c.height = h || 128;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = bg || '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          if (borderCol) {
+            ctx.strokeStyle = borderCol;
+            ctx.lineWidth = 8;
+            ctx.strokeRect(4, 4, c.width - 8, c.height - 8);
+          }
+          ctx.fillStyle = fg || '#0f172a';
+          ctx.font = font || '900 44px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, c.width / 2, c.height / 2);
+          const tex = new THREE.CanvasTexture(c);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function makeVyshyvankaTex() {
+          const c = document.createElement('canvas');
+          c.width = 512;
+          c.height = 64;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(0, 0, 512, 64);
+          for (let x = 8; x < 504; x += 32) {
+            ctx.fillStyle = '#1557b0';
+            ctx.fillRect(x + 8, 12, 16, 40);
+            ctx.fillRect(x + 2, 20, 28, 24);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(x + 12, 24, 8, 16);
+          }
+          const tex = new THREE.CanvasTexture(c);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function makeFlagTex() {
+          const c = document.createElement('canvas');
+          c.width = 128;
+          c.height = 80;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#0057b7';
+          ctx.fillRect(0, 0, 128, 40);
+          ctx.fillStyle = '#ffd700';
+          ctx.fillRect(0, 40, 128, 40);
+          const tex = new THREE.CanvasTexture(c);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function makeWindowBandTex(isSide) {
+          const c = document.createElement('canvas');
+          c.width = isSide ? 1024 : 512;
+          c.height = 256;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#1557b0';
+          ctx.fillRect(0, 0, c.width, c.height);
+
+          const count = isSide ? 6 : 2;
+          const pad = isSide ? 24 : 30;
+          const gap = isSide ? 22 : 28;
+          const winW = (c.width - pad * 2 - gap * (count - 1)) / count;
+          const winH = 196;
+          const winY = 28;
+
+          for (let i = 0; i < count; i++) {
+            const wx = pad + i * (winW + gap);
+            ctx.clearRect(wx, winY, winW, winH);
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(wx, winY, winW, winH);
+            if (isSide) {
+              ctx.fillStyle = '#0f172a';
+              ctx.fillRect(wx, winY + 56, winW, 7);
+            }
+          }
+          const tex = new THREE.CanvasTexture(c);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function makeRoadTex() {
+          const c = document.createElement('canvas');
+          c.width = 512;
+          c.height = 512;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(0, 0, 512, 512);
+
+          // Subtle asphalt grain
+          for (let i = 0; i < 1800; i++) {
+            ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.05)';
+            ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+          }
+
+          // Center double solid line
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(250, 0, 4, 512);
+          ctx.fillRect(258, 0, 4, 512);
+
+          // Curb edge lines
+          ctx.fillStyle = '#e2e8f0';
+          ctx.fillRect(14, 0, 6, 512);
+          ctx.fillRect(492, 0, 6, 512);
+
+          const tex = new THREE.CanvasTexture(c);
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(1, 55);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function makeBuildingTex(baseHex, litWindows) {
+          const c = document.createElement('canvas');
+          c.width = 256;
+          c.height = 512;
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = baseHex;
+          ctx.fillRect(0, 0, 256, 512);
+
+          // Roof cornice
+          ctx.fillStyle = 'rgba(15,23,42,0.22)';
+          ctx.fillRect(0, 0, 256, 22);
+
+          for (let row = 0; row < 6; row++) {
+            for (let col = 0; col < 3; col++) {
+              const wx = 26 + col * 74;
+              const wy = 44 + row * 72;
+              const isWarm = litWindows && ((row * 3 + col) % 2 === 0);
+              ctx.fillStyle = isWarm ? '#fde047' : '#1e293b';
+              ctx.fillRect(wx, wy, 48, 46);
+              ctx.strokeStyle = '#f8fafc';
+              ctx.lineWidth = 3;
+              ctx.strokeRect(wx, wy, 48, 46);
+            }
+          }
+          const tex = new THREE.CanvasTexture(c);
+          tex.needsUpdate = true;
+          return tex;
+        }
+
+        function createDashboardCanvas() {
+          const c = document.createElement('canvas');
+          c.width = 512;
+          c.height = 256;
+          const ctx = c.getContext('2d');
+          const tex = new THREE.CanvasTexture(c);
+          function draw(speedKmh, volt, airAtm, doorsOpen, hazardOn) {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, 512, 256);
+
+            // Speedometer dial
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(135, 132, 86, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = '900 46px Inter, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(String(Math.round(speedKmh)), 135, 138);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '700 18px Inter, sans-serif';
+            ctx.fillText('КМ/ГОД', 135, 174);
+
+            // Voltage & Air meters
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(255, 36, 224, 54);
+            ctx.fillStyle = volt > 0 ? '#4ade80' : '#f87171';
+            ctx.font = '900 28px Inter, sans-serif';
+            ctx.fillText(volt > 0 ? '600 V МЕРЕЖА' : '0 V ШТАНГИ!', 367, 72);
+
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(255, 104, 224, 50);
+            ctx.fillStyle = '#38bdf8';
+            ctx.font = '800 24px Inter, sans-serif';
+            ctx.fillText('ПНЕВМО: ' + airAtm.toFixed(1) + ' АТМ', 367, 137);
+
+            // Indicator lamps
+            ctx.fillStyle = doorsOpen ? '#ef4444' : '#1e293b';
+            ctx.fillRect(255, 168, 108, 46);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '800 18px Inter, sans-serif';
+            ctx.fillText('ДВЕРІ', 309, 197);
+
+            ctx.fillStyle = hazardOn ? '#f59e0b' : '#1e293b';
+            ctx.fillRect(371, 168, 108, 46);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('АВАРІЙКА', 425, 197);
+
+            tex.needsUpdate = true;
+          }
+          draw(0, 600, 8.0, false, false);
+          return { tex, draw };
+        }
+
+        // =========================================================================
+        // 3. BRIGHT SAFE MOBILE WEBGL RENDERER & SCENE (3 LIGHTS, 60 FPS)
+        // =========================================================================
+        const canvas = document.getElementById('game-canvas');
+        let renderer = null;
+        try {
+          renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+        } catch (e) {
+          renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+        }
+        renderer.setClearColor(0x60a5fa, 1);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.6));
+        renderer.shadowMap.enabled = false;
+
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x60a5fa);
+        scene.fog = new THREE.Fog(0x60a5fa, 85, 290);
+
+        const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.08, 520);
+
+        function syncViewportSize() {
+          const w = window.innerWidth || document.documentElement.clientWidth || 360;
+          const h = window.innerHeight || document.documentElement.clientHeight || 640;
+          renderer.setSize(w, h, false);
+          camera.aspect = w / h;
+          camera.fov = camera.aspect < 0.85 ? 78 : (camera.aspect < 1.2 ? 72 : 66);
+          camera.updateProjectionMatrix();
+        }
+        syncViewportSize();
+        window.addEventListener('resize', syncViewportSize);
+        if (window.ResizeObserver) {
+          new ResizeObserver(syncViewportSize).observe(document.body);
+        }
+
+        // Exactly 3 safe scene lights for maximum mobile GPU compatibility
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.65);
+        const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x334155, 0.78);
+        const sunLight = new THREE.DirectionalLight(0xfffbeb, 0.95);
+        sunLight.position.set(45, 95, 35);
+        scene.add(ambientLight, hemiLight, sunLight);
+
+        // =========================================================================
+        // 4. RIVNE CITY ROAD, SIDEWALKS, CATENARY WIRES & STOPS
+        // =========================================================================
+        const ROAD_LEN = 1800;
+        const ROAD_W = 14.0;
+        const WIRE_H = 5.65;
+        const WIRE_SEP = 0.56;
+
+        const roadMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(ROAD_W, ROAD_LEN),
+          new THREE.MeshLambertMaterial({ map: makeRoadTex() })
+        );
+        roadMesh.rotation.x = -Math.PI / 2;
+        roadMesh.position.set(0, 0, ROAD_LEN / 2 - 80);
+        scene.add(roadMesh);
+
+        const walkMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+        const curbMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+        [-1, 1].forEach(side => {
+          const walk = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.18, ROAD_LEN), walkMat);
+          walk.position.set(side * 10.25, 0.09, ROAD_LEN / 2 - 80);
+          const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, ROAD_LEN), curbMat);
+          curb.position.set(side * 7.05, 0.11, ROAD_LEN / 2 - 80);
+          scene.add(walk, curb);
+        });
+
+        const centralPark = new THREE.Mesh(
+          new THREE.PlaneGeometry(240, ROAD_LEN),
+          new THREE.MeshLambertMaterial({ color: 0x4d7c0f })
+        );
+        centralPark.rotation.x = -Math.PI / 2;
+        centralPark.position.set(0, -0.02, ROAD_LEN / 2 - 80);
+        scene.add(centralPark);
+
+        // Overhead Catenary Poles, Cross-Spans & Sagging Wires
+        const poleMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+        const wireMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+        const streetLampMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+
+        function getWireSag(z) {
+          const span = 36;
+          const localZ = ((z % span) + span) % span;
+          const t = localZ / span;
+          return -0.14 * Math.sin(t * Math.PI);
+        }
+
+        for (let z = -36; z <= 1620; z += 36) {
+          [-7.35, 7.35].forEach(px => {
+            const p = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.15, 7.2, 8), poleMat);
+            p.position.set(px, 3.6, z);
+            const arm = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.08), poleMat);
+            arm.position.set(px > 0 ? px - 0.65 : px + 0.65, 6.7, z);
+            const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.22), streetLampMat);
+            lamp.position.set(px > 0 ? px - 1.2 : px + 1.2, 6.64, z);
+            scene.add(p, arm, lamp);
+          });
+
+          const spanCable = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 14.7, 6), wireMat);
+          spanCable.rotation.z = Math.PI / 2;
+          spanCable.position.set(0, WIRE_H + 0.22, z);
+          scene.add(spanCable);
+
+          // Sagging wire segments for Right Lane (x = -3.5) and Left Oncoming Lane (x = +3.5)
+          if (z < 1620) {
+            const segs = 4;
+            const step = 36 / segs;
+            for (let s = 0; s < segs; s++) {
+              const z0 = z + s * step;
+              const z1 = z0 + step;
+              const y0 = WIRE_H + getWireSag(z0);
+              const y1 = WIRE_H + getWireSag(z1);
+              const dy = y1 - y0;
+              const len = Math.hypot(step, dy);
+              const pitch = -Math.atan2(dy, step);
+
+              [-3.5, 3.5].forEach(laneX => {
+                [-WIRE_SEP / 2, WIRE_SEP / 2].forEach(dx => {
+                  const wSeg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, len, 6), wireMat);
+                  wSeg.rotation.x = Math.PI / 2 + pitch;
+                  wSeg.position.set(laneX + dx, (y0 + y1) / 2, (z0 + z1) / 2);
+                  scene.add(wSeg);
+                });
+              });
+            }
+          }
+        }
+
+        // Rivne Buildings & Trees
+        const buildingPalette = ['#f8fafc', '#fed7aa', '#bae6fd', '#fde68a', '#e2e8f0'];
+        const buildingMaterialsDay = buildingPalette.map(col => new THREE.MeshLambertMaterial({ map: makeBuildingTex(col, false) }));
+        const buildingMaterialsNight = buildingPalette.map(col => new THREE.MeshLambertMaterial({ map: makeBuildingTex('#1e293b', true) }));
+        const cityBuildings = [];
+
+        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+        const crownMat = new THREE.MeshLambertMaterial({ color: 0x15803d });
+
+        for (let z = -20; z <= 1600; z += 26) {
+          [-1, 1].forEach((side, sIdx) => {
+            const bH = 11 + ((Math.abs(z) + sIdx * 7) % 10);
+            const matIdx = (Math.abs(z) + sIdx) % buildingMaterialsDay.length;
+            const bMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(8.5, bH, 18),
+              buildingMaterialsDay[matIdx]
+            );
+            bMesh.position.set(side * 18.2, bH / 2, z);
+            scene.add(bMesh);
+            cityBuildings.push({ mesh: bMesh, matIdx });
+
+            if (z % 52 === 0) {
+              const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 2.6, 6), trunkMat);
+              trunk.position.set(side * 12.2, 1.3, z + 11);
+              const crown = new THREE.Mesh(new THREE.SphereGeometry(1.75, 8, 8), crownMat);
+              crown.position.set(side * 12.2, 3.6, z + 11);
+              scene.add(trunk, crown);
+            }
+          });
+        }
+
+        // Iconic Rivne Blue-and-Yellow "хліб, випічка" Kiosk near Theatrical Square
+        const kioskGroup = new THREE.Group();
+        const kBody = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.7, 5.2), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+        kBody.position.y = 1.35;
+        const kSideYellow = new THREE.Mesh(new THREE.BoxGeometry(3.46, 2.7, 1.6), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+        kSideYellow.position.set(0, 1.35, 1.8);
+        const kSign = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.8, 0.55),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('хліб, випічка', '#1e3a8a', '#facc15', '900 34px Inter', 320, 64), side: THREE.DoubleSide })
+        );
+        kSign.rotation.y = Math.PI / 2;
+        kSign.position.set(1.75, 2.45, -0.5);
+        kioskGroup.add(kBody, kSideYellow, kSign);
+        kioskGroup.position.set(-10.4, 0.18, 490);
+        scene.add(kioskGroup);
+
+        // =========================================================================
+        // 5. PERSON BUILDER (DRIVER KOLYA, COLLEAGUES, PASSENGERS, PEDESTRIANS)
+        // =========================================================================
+        const skinMat = new THREE.MeshLambertMaterial({ color: 0xf1c27d });
+        const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+        function createPerson(shirtHex, capHex, hasBeard) {
+          const g = new THREE.Group();
+          const shirtMat = new THREE.MeshLambertMaterial({ color: shirtHex || 0x2563eb });
+
+          const legL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.15), pantsMat);
+          legL.position.set(0.1, 0.36, 0);
+          const legR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, 0.15), pantsMat);
+          legR.position.set(-0.1, 0.36, 0);
+
+          const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.24), shirtMat);
+          torso.position.set(0, 1.03, 0);
+
+          const headGroup = new THREE.Group();
+          headGroup.position.set(0, 1.50, 0);
+          const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 10), skinMat);
+          headGroup.add(head);
+
+          if (hasBeard) {
+            const beard = new THREE.Mesh(
+              new THREE.SphereGeometry(0.145, 8, 8),
+              new THREE.MeshLambertMaterial({ color: 0x5c3a21 })
+            );
+            beard.position.set(0, -0.04, 0.03);
+            headGroup.add(beard);
+          }
+
+          if (capHex !== null && capHex !== undefined) {
+            const capMat = new THREE.MeshLambertMaterial({ color: capHex });
+            const capCrown = new THREE.Mesh(new THREE.SphereGeometry(0.158, 10, 8), capMat);
+            capCrown.position.set(0, 0.04, 0);
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.15), capMat);
+            visor.position.set(0, 0.04, 0.16);
+            headGroup.add(capCrown, visor);
+          }
+
+          const lArmPiv = new THREE.Group();
+          lArmPiv.position.set(0.26, 1.28, 0);
+          const lArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), shirtMat);
+          lArm.position.set(0, -0.22, 0);
+          lArmPiv.add(lArm);
+
+          const rArmPiv = new THREE.Group();
+          rArmPiv.position.set(-0.26, 1.28, 0);
+          const rArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), shirtMat);
+          rArm.position.set(0, -0.22, 0);
+          rArmPiv.add(rArm);
+
+          g.add(legL, legR, torso, headGroup, lArmPiv, rArmPiv);
+          g.userData = { legL, legR, headGroup, lArmPiv, rArmPiv };
+          return g;
+        }
+
+        // =========================================================================
+        // 6. AUTHENTIC ŠKODA 14TR №146 MODEL (RIVNE LIVERY, DOORS, POLES, CABIN)
+        // =========================================================================
+        const BUS_W = 2.50;
+        const BUS_L = 11.40;
+        const FLOOR_Y = 0.72;
+        const BELT_Y = 1.66;
+        const ROOF_Y = 3.16;
+        const fZ = BUS_L / 2;   // +5.70 (Front)
+        const rZ = -BUS_L / 2;  // -5.70 (Rear)
+        const drvSideX = BUS_W / 2;   // +1.25 (Left / Road center side)
+        const curbSideX = -BUS_W / 2; // -1.25 (Right / Bus stop curb side)
+
+        const trolley = new THREE.Group();
+        trolley.position.set(-3.5, 0, 12);
+        scene.add(trolley);
+
+        const creamMat = new THREE.MeshLambertMaterial({ color: 0xf2efe4 });
+        const blueMat = new THREE.MeshLambertMaterial({ color: 0x1557b0 });
+        const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const glassMat = new THREE.MeshBasicMaterial({
+          color: 0xe0f2fe, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide
+        });
+        const sideWinFrameMat = new THREE.MeshLambertMaterial({
+          map: makeWindowBandTex(true), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide
+        });
+        const rearWinFrameMat = new THREE.MeshLambertMaterial({
+          map: makeWindowBandTex(false), transparent: true, alphaTest: 0.4, side: THREE.DoubleSide
+        });
+
+        const dashCanvasObj = createDashboardCanvas();
+
+        // Chassis floor, roof, lower skirts, front & rear panels
+        const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, 0.14, BUS_L), darkMat);
+        floorMesh.position.y = FLOOR_Y - 0.05;
+        const roofMesh = new THREE.Mesh(new THREE.BoxGeometry(BUS_W + 0.04, 0.18, BUS_L + 0.04), creamMat);
+        roofMesh.position.y = ROOF_Y + 0.07;
+
+        // Lower blue skirt & cream belt on Left (driver) side
+        const leftSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, BUS_L), blueMat);
+        leftSkirt.position.set(drvSideX - 0.02, FLOOR_Y + 0.20, 0);
+        const leftBelt = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, BUS_L), creamMat);
+        leftBelt.position.set(drvSideX - 0.02, FLOOR_Y + 0.68, 0);
+        const leftWinBand = new THREE.Mesh(new THREE.PlaneGeometry(BUS_L - 0.3, ROOF_Y - BELT_Y), sideWinFrameMat);
+        leftWinBand.rotation.y = Math.PI / 2;
+        leftWinBand.position.set(drvSideX + 0.01, (BELT_Y + ROOF_Y) / 2, 0);
+        const leftGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_L - 0.4, ROOF_Y - BELT_Y - 0.08), glassMat);
+        leftGlass.rotation.y = Math.PI / 2;
+        leftGlass.position.set(drvSideX - 0.01, (BELT_Y + ROOF_Y) / 2, 0);
+        trolley.add(floorMesh, roofMesh, leftSkirt, leftBelt, leftWinBand, leftGlass);
+
+        // Right (curb) side solid segments between the 3 double folding doors
+        // Door Z centers: Front door z = +4.35, Middle door z = +0.20, Rear door z = -4.25 (each 1.32m wide)
+        const rightSegments = [
+          { z0: 5.05, z1: 5.70 },
+          { z0: 0.90, z1: 3.65 },
+          { z0: -3.55, z1: -0.50 },
+          { z0: -5.70, z1: -4.95 }
+        ];
+        rightSegments.forEach(seg => {
+          const len = seg.z1 - seg.z0;
+          const cz = (seg.z0 + seg.z1) / 2;
+          const sk = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.44, len), blueMat);
+          sk.position.set(curbSideX + 0.02, FLOOR_Y + 0.20, cz);
+          const bl = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.52, len), creamMat);
+          bl.position.set(curbSideX + 0.02, FLOOR_Y + 0.68, cz);
+          const up = new THREE.Mesh(new THREE.BoxGeometry(0.08, ROOF_Y - BELT_Y, len), blueMat);
+          up.position.set(curbSideX + 0.02, (BELT_Y + ROOF_Y) / 2, cz);
+          trolley.add(sk, bl, up);
+        });
+
+        // 3 Double Bi-Fold Doors ("гармошка") on Right (curb) Side
+        const doorCentersZ = [4.35, 0.20, -4.25];
+        const doorLeafPairs = [];
+        doorCentersZ.forEach(dz => {
+          const doorW = 1.36;
+          const doorH = ROOF_Y - FLOOR_Y - 0.04;
+          const halfW = doorW / 2;
+
+          // Front & Rear hinges of each double door
+          const frontHinge = new THREE.Group();
+          frontHinge.position.set(curbSideX + 0.02, FLOOR_Y + doorH / 2, dz + halfW);
+          const leafF1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, halfW / 2), blueMat);
+          leafF1.position.set(0, 0, -halfW / 4);
+          const leafF2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, halfW / 2), creamMat);
+          leafF2.position.set(0, 0, -halfW * 0.75);
+          frontHinge.add(leafF1, leafF2);
+
+          const rearHinge = new THREE.Group();
+          rearHinge.position.set(curbSideX + 0.02, FLOOR_Y + doorH / 2, dz - halfW);
+          const leafR1 = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, halfW / 2), blueMat);
+          leafR1.position.set(0, 0, halfW / 4);
+          const leafR2 = new THREE.Mesh(new THREE.BoxGeometry(0.04, doorH, halfW / 2), creamMat);
+          leafR2.position.set(0, 0, halfW * 0.75);
+          rearHinge.add(leafR1, leafR2);
+
+          trolley.add(frontHinge, rearHinge);
+          doorLeafPairs.push({ frontHinge, rearHinge });
+        });
+
+        // Front Nose, Bumper, Headlights, Wipers, Vyshyvanka, Flags & Route Sign
+        const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(BUS_W + 0.08, 0.34, 0.22), blueMat);
+        frontBumper.position.set(0, FLOOR_Y + 0.14, fZ + 0.06);
+        const frontCream = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, 0.64, 0.14), creamMat);
+        frontCream.position.set(0, FLOOR_Y + 0.62, fZ + 0.02);
+        const frontBlueStrip = new THREE.Mesh(new THREE.BoxGeometry(BUS_W + 0.02, 0.12, 0.16), blueMat);
+        frontBlueStrip.position.set(0, BELT_Y - 0.04, fZ + 0.02);
+
+        const skodaPlate = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.58, 0.16),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('ŠKODA', '#0f172a', '#e2e8f0', '900 32px Inter', 192, 56, '#334155') })
+        );
+        skodaPlate.position.set(0, FLOOR_Y + 0.56, fZ + 0.095);
+
+        const frontFleetNum = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.46, 0.24),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('146', '#1557b0', '#f2efe4', '900 64px Inter', 160, 84) })
+        );
+        frontFleetNum.position.set(0.86, FLOOR_Y + 0.76, fZ + 0.095);
+
+        const rearFleetNum = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.46, 0.24),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('146', '#1557b0', '#f2efe4', '900 64px Inter', 160, 84) })
+        );
+        rearFleetNum.rotation.y = Math.PI;
+        rearFleetNum.position.set(0.86, FLOOR_Y + 0.72, rZ - 0.085);
+
+        const sideFleetNum = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.46, 0.24),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('146', '#1557b0', '#f2efe4', '900 64px Inter', 160, 84) })
+        );
+        sideFleetNum.rotation.y = Math.PI / 2;
+        sideFleetNum.position.set(drvSideX + 0.025, FLOOR_Y + 0.72, 4.4);
+
+        trolley.add(frontBumper, frontCream, frontBlueStrip, skodaPlate, frontFleetNum, rearFleetNum, sideFleetNum);
+
+        // Headlights, High-Beam Cones & Turn Signals
+        const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+        const turnLightMat = new THREE.MeshBasicMaterial({ color: 0xd97706 });
+        const hlL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.17, 0.05), headLightMat);
+        hlL.position.set(0.84, FLOOR_Y + 0.46, fZ + 0.115);
+        const hlR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.17, 0.05), headLightMat);
+        hlR.position.set(-0.84, FLOOR_Y + 0.46, fZ + 0.115);
+        const turnFL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), turnLightMat);
+        turnFL.position.set(drvSideX + 0.01, FLOOR_Y + 0.62, fZ - 0.28);
+        const turnFR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), turnLightMat);
+        turnFR.position.set(curbSideX - 0.01, FLOOR_Y + 0.62, fZ - 0.28);
+        trolley.add(hlL, hlR, turnFL, turnFR);
+
+        const wipers = [-0.55, 0.55].map(wx => {
+          const wp = new THREE.Group();
+          wp.position.set(wx, BELT_Y + 0.06, fZ + 0.06);
+          const blade = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.024, 0.024), darkMat);
+          blade.position.set(0.24, 0.02, 0);
+          wp.add(blade);
+          trolley.add(wp);
+          return wp;
+        });
+
+        const headBeamGroup = new THREE.Group();
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xfef9c3, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide
+        });
+        [-0.84, 0.84].forEach(bx => {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(2.6, 18, 12, 1, true), beamMat);
+          cone.rotation.x = Math.PI / 2;
+          cone.position.set(bx, FLOOR_Y + 0.42, fZ + 9.1);
+          headBeamGroup.add(cone);
+        });
+        headBeamGroup.visible = false;
+        trolley.add(headBeamGroup);
+
+        // Front Windshield, Vyshyvanka, Flags & Route Signs
+        const frontGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_W - 0.12, ROOF_Y - BELT_Y - 0.06), glassMat);
+        frontGlass.position.set(0, (BELT_Y + ROOF_Y) / 2, fZ + 0.01);
+        const frontCenterPillar = new THREE.Mesh(new THREE.BoxGeometry(0.036, ROOF_Y - BELT_Y, 0.05), darkMat);
+        frontCenterPillar.position.set(0, (BELT_Y + ROOF_Y) / 2, fZ + 0.02);
+
+        const vyshyvanka = new THREE.Mesh(
+          new THREE.PlaneGeometry(BUS_W - 0.16, 0.11),
+          new THREE.MeshBasicMaterial({ map: makeVyshyvankaTex(), side: THREE.DoubleSide })
+        );
+        vyshyvanka.position.set(0, ROOF_Y - 0.09, fZ - 0.02);
+        vyshyvanka.rotation.x = -0.06;
+
+        const flagTex = makeFlagTex();
+        const flagL = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide }));
+        flagL.position.set(0.16, BELT_Y + 0.14, fZ - 0.06);
+        flagL.rotation.z = 0.22;
+        const flagR = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), new THREE.MeshBasicMaterial({ map: flagTex, side: THREE.DoubleSide }));
+        flagR.position.set(-0.16, BELT_Y + 0.14, fZ - 0.06);
+        flagR.rotation.z = -0.22;
+
+        const frontRouteMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.34, 0.42),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('7', '#dc2626', '#ffffff', '900 110px Inter', 128, 160, '#cbd5e1'), side: THREE.DoubleSide })
+        );
+        frontRouteMesh.position.set(-0.88, BELT_Y + 0.25, fZ - 0.04);
+
+        const rearRouteMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.32, 0.40),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('7', '#dc2626', '#ffffff', '900 110px Inter', 128, 160, '#cbd5e1'), side: THREE.DoubleSide })
+        );
+        rearRouteMesh.rotation.y = Math.PI;
+        rearRouteMesh.position.set(-0.76, ROOF_Y - 0.34, rZ + 0.04);
+
+        const destBannerMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.45, 0.22),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('ЛЬОНОКОМБІНАТ — ЮВІЛЕЙНИЙ', '#fef08a', '#0f172a', '800 22px Inter', 384, 64) })
+        );
+        destBannerMesh.position.set(0, ROOF_Y + 0.07, fZ + 0.03);
+
+        trolley.add(frontGlass, frontCenterPillar, vyshyvanka, flagL, flagR, frontRouteMesh, rearRouteMesh, destBannerMesh);
+
+        // Side Mirrors
+        [-1, 1].forEach(side => {
+          const arm = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.03), darkMat);
+          arm.position.set(side * (BUS_W / 2 + 0.11), ROOF_Y - 0.45, fZ - 0.12);
+          const mir = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.38, 0.18), darkMat);
+          mir.position.set(side * (BUS_W / 2 + 0.23), ROOF_Y - 0.62, fZ - 0.12);
+          const mirGlass = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.14, 0.33),
+            new THREE.MeshBasicMaterial({ color: 0xbae6fd })
+          );
+          mirGlass.rotation.y = Math.PI;
+          mirGlass.position.set(side * (BUS_W / 2 + 0.23), ROOF_Y - 0.62, fZ - 0.215);
+          trolley.add(arm, mir, mirGlass);
+        });
+
+        // Rear Wall (Authentic Rivne №146: Blue bumper, mudflap, taillights, "ПОТРИМУЙСЯ ДИСТАНЦІЇ", red retrievers)
+        const rearBlueLower = new THREE.Mesh(new THREE.BoxGeometry(BUS_W + 0.06, 0.42, 0.16), blueMat);
+        rearBlueLower.position.set(0, FLOOR_Y + 0.18, rZ - 0.02);
+        const mudflap = new THREE.Mesh(new THREE.BoxGeometry(BUS_W - 0.1, 0.22, 0.04), darkMat);
+        mudflap.position.set(0, FLOOR_Y - 0.12, rZ - 0.05);
+        const rearCreamMid = new THREE.Mesh(new THREE.BoxGeometry(BUS_W, 0.56, 0.12), creamMat);
+        rearCreamMid.position.set(0, FLOOR_Y + 0.67, rZ - 0.01);
+        const rearWinBand = new THREE.Mesh(new THREE.PlaneGeometry(BUS_W, ROOF_Y - BELT_Y), rearWinFrameMat);
+        rearWinBand.rotation.y = Math.PI;
+        rearWinBand.position.set(0, (BELT_Y + ROOF_Y) / 2, rZ - 0.02);
+        const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(BUS_W - 0.2, ROOF_Y - BELT_Y - 0.1), glassMat);
+        rearGlass.rotation.y = Math.PI;
+        rearGlass.position.set(0, (BELT_Y + ROOF_Y) / 2, rZ + 0.01);
+
+        const distSticker = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.18, 0.15),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('ПОТРИМУЙСЯ ДИСТАНЦІЇ', '#1557b0', '#ffffff', '900 22px Inter', 320, 44, '#1557b0') })
+        );
+        distSticker.rotation.y = Math.PI;
+        distSticker.position.set(0, FLOOR_Y + 0.20, rZ - 0.105);
+
+        const warnTriangle = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.22, 0.20),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('!', '#dc2626', '#ffffff', '900 84px Inter', 96, 96, '#dc2626') })
+        );
+        warnTriangle.rotation.y = Math.PI;
+        warnTriangle.position.set(0, FLOOR_Y + 0.54, rZ - 0.075);
+
+        const brakeLightMat = new THREE.MeshBasicMaterial({ color: 0x991b1b });
+        const tlL = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.04), brakeLightMat);
+        tlL.position.set(0.92, FLOOR_Y + 0.20, rZ - 0.105);
+        const tlR = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.04), brakeLightMat);
+        tlR.position.set(-0.92, FLOOR_Y + 0.20, rZ - 0.105);
+
+        // Two red trolley-pole retrievers (штангоуловлювачі)
+        const retrieverMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+        const retrieverPos = [];
+        [0.34, -0.34].forEach(rx => {
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.20, 12), retrieverMat);
+          drum.rotation.x = Math.PI / 2;
+          drum.position.set(rx, FLOOR_Y + 0.76, rZ - 0.12);
+          const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), darkMat);
+          hub.rotation.x = Math.PI / 2;
+          hub.position.set(rx, FLOOR_Y + 0.76, rZ - 0.12);
+          trolley.add(drum, hub);
+          retrieverPos.push(new THREE.Vector3(rx, FLOOR_Y + 0.76, rZ - 0.18));
+        });
+
+        trolley.add(rearBlueLower, mudflap, rearCreamMid, rearWinBand, rearGlass, distSticker, warnTriangle, tlL, tlR);
+
+        // Cabin, Driver Kolya & Detailed Škoda 14Tr Interior
+        const cabLowerWall = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.96, 0.07), creamMat);
+        cabLowerWall.position.set(0.54, FLOOR_Y + 0.48, 3.65);
+        const cabGlassPart = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 1.32), glassMat);
+        cabGlassPart.position.set(0.54, FLOOR_Y + 1.62, 3.65);
+        const cabFrameTop = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.06, 0.07), darkMat);
+        cabFrameTop.position.set(0.54, FLOOR_Y + 2.28, 3.65);
+        const cabFrameSide = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.28, 0.07), darkMat);
+        cabFrameSide.position.set(-0.11, FLOOR_Y + 1.14, 3.65);
+
+        const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.14), darkMat);
+        backpack.position.set(0.68, FLOOR_Y + 0.64, 3.56);
+        const bpStrapBlue = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.02), new THREE.MeshBasicMaterial({ color: 0x2563eb }));
+        bpStrapBlue.position.set(0.61, FLOOR_Y + 0.64, 3.485);
+        const bpStrapOrange = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.34, 0.02), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+        bpStrapOrange.position.set(0.75, FLOOR_Y + 0.64, 3.485);
+
+        const extinguisher = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.065, 0.065, 0.44, 8),
+          new THREE.MeshLambertMaterial({ color: 0xef4444 })
+        );
+        extinguisher.position.set(-0.82, FLOOR_Y + 0.28, 3.62);
+
+        const farePlate = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.56, 0.16),
+          new THREE.MeshBasicMaterial({ map: makeTextTex('ПРОЇЗД — 12 ₴', '#ffffff', '#1557b0', '900 24px Inter', 240, 68, '#1557b0'), side: THREE.DoubleSide })
+        );
+        farePlate.rotation.y = Math.PI;
+        farePlate.position.set(0.18, ROOF_Y - 0.16, 3.60);
+        trolley.add(cabLowerWall, cabGlassPart, cabFrameTop, cabFrameSide, backpack, bpStrapBlue, bpStrapOrange, extinguisher, farePlate);
+
+        // Floor pedals, ceiling lamps & yellow handrails
+        const pedalGas = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.03, 0.16), darkMat);
+        pedalGas.position.set(0.42, FLOOR_Y + 0.04, 4.95);
+        pedalGas.rotation.x = -0.35;
+        const pedalBrake = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.03, 0.15), darkMat);
+        pedalBrake.position.set(0.62, FLOOR_Y + 0.04, 4.95);
+        pedalBrake.rotation.x = -0.35;
+        trolley.add(pedalGas, pedalBrake);
+
+        const ceilingLampMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+        for (let lz = -3.8; lz <= 3.0; lz += 2.2) {
+          const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.72), ceilingLampMat);
+          lamp.position.set(0, ROOF_Y - 0.03, lz);
+          trolley.add(lamp);
+        }
+
+        const seatMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+        const drvSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.44, 0.48), seatMat);
+        drvSeat.position.set(0.55, FLOOR_Y + 0.22, 4.35);
+        const drvBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.68, 0.1), seatMat);
+        drvBack.position.set(0.55, FLOOR_Y + 0.72, 4.12);
+        trolley.add(drvSeat, drvBack);
+
+        const driverKolya = createPerson(0x0f172a, 0x1e293b, true);
+        driverKolya.position.set(0.55, FLOOR_Y - 0.12, 4.32);
+        trolley.add(driverKolya);
+
+        const dashConsole = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.34, 0.50), darkMat);
+        dashConsole.position.set(0.52, FLOOR_Y + 0.64, 5.28);
+        const dashGauges = new THREE.Mesh(
+          new THREE.PlaneGeometry(0.66, 0.32),
+          new THREE.MeshBasicMaterial({ map: dashCanvasObj.tex })
+        );
+        dashGauges.position.set(0.55, FLOOR_Y + 0.84, 5.18);
+        dashGauges.rotation.x = -0.95;
+
+        [0.24, 0.30, 0.80, 0.86].forEach((sx, si) => {
+          const sw = new THREE.Mesh(
+            new THREE.BoxGeometry(0.03, 0.04, 0.03),
+            new THREE.MeshBasicMaterial({ color: si % 2 === 0 ? 0x22c55e : 0xfacc15 })
+          );
+          sw.position.set(sx, FLOOR_Y + 0.84, 5.16);
+          trolley.add(sw);
+        });
+        trolley.add(dashConsole, dashGauges);
+
+        const steerWheel = new THREE.Group();
+        steerWheel.position.set(0.55, FLOOR_Y + 0.98, 4.82);
+        steerWheel.rotation.x = 0.58;
+        const rimMesh = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.022, 8, 18), darkMat);
+        const sp1 = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.02), darkMat);
+        const sp2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.02), darkMat);
+        sp2.position.y = -0.11;
+        steerWheel.add(rimMesh, sp1, sp2);
+        trolley.add(steerWheel);
+
+        const paxSeatMat = new THREE.MeshLambertMaterial({ color: 0x9a3412 });
+        const railMat = new THREE.MeshLambertMaterial({ color: 0xfacc15 });
+        const seatSlots = [];
+
+        [-0.36, 0.36].forEach(rx => {
+          const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 7.8, 6), railMat);
+          topRail.rotation.x = Math.PI / 2;
+          topRail.position.set(rx, ROOF_Y - 0.32, -0.8);
+          trolley.add(topRail);
+        });
+
+        const seatZPositions = [2.8, 1.9, -1.2, -2.1, -3.0, -4.9, -5.0];
+        seatZPositions.forEach((sz, idx) => {
+          const sides = idx === 6 ? [-0.72] : [0.72, -0.72];
+          sides.forEach(sx => {
+            const base = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.44), paxSeatMat);
+            base.position.set(sx, FLOOR_Y + 0.19, sz);
+            const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.08), paxSeatMat);
+            back.position.set(sx, FLOOR_Y + 0.54, sz - 0.19);
+            const vRail = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 2.35, 6), railMat);
+            vRail.position.set(sx > 0 ? sx - 0.24 : sx + 0.24, FLOOR_Y + 1.18, sz - 0.18);
+            trolley.add(base, back, vRail);
+            seatSlots.push({ x: sx, z: sz, occupiedBy: null });
+          });
+        });
+
+        // 6 Wheels (Front steerable + Dual Rear)
+        const tireMat = new THREE.MeshLambertMaterial({ color: 0x111827 });
+        const rimMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+        const wheelMeshes = [];
+        function makeWheel() {
+          const wg = new THREE.Group();
+          const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.28, 16), tireMat);
+          tire.rotation.z = Math.PI / 2;
+          const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.30, 12), rimMat);
+          rim.rotation.z = Math.PI / 2;
+          wg.add(tire, rim);
+          wheelMeshes.push(wg);
+          return wg;
+        }
+        const steerFL = new THREE.Group();
+        steerFL.position.set(1.08, 0.52, 3.35);
+        steerFL.add(makeWheel());
+        const steerFR = new THREE.Group();
+        steerFR.position.set(-1.08, 0.52, 3.35);
+        steerFR.add(makeWheel());
+
+        const rearWL = makeWheel();
+        rearWL.position.set(1.04, 0.52, -2.55);
+        const rearWR = makeWheel();
+        rearWR.position.set(-1.04, 0.52, -2.55);
+        trolley.add(steerFL, steerFR, rearWL, rearWR);
+
+        // Rooftop Equipment & Spring-Loaded Trolley Poles + Retriever Ropes
+        const resistorBox = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.34, 1.95), darkMat);
+        resistorBox.position.set(0, ROOF_Y + 0.32, 1.45);
+        const baseFrame = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 1.25), creamMat);
+        baseFrame.position.set(0, ROOF_Y + 0.24, -0.85);
+        trolley.add(resistorBox, baseFrame);
+
+        const POLE_LEN = 6.85;
+        const polePivots = [];
+        const poleShoeMeshes = [];
+        const retrieverRopes = [];
+
+        [-WIRE_SEP / 2, WIRE_SEP / 2].forEach((px, idx) => {
+          const piv = new THREE.Group();
+          piv.position.set(px, ROOF_Y + 0.34, -0.95);
+
+          const shaft = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.022, 0.036, POLE_LEN, 8),
+            new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+          );
+          shaft.rotation.x = Math.PI / 2;
+          shaft.position.z = POLE_LEN / 2;
+
+          const tipRed = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.025, 0.025, 0.42, 8),
+            new THREE.MeshBasicMaterial({ color: 0xef4444 })
+          );
+          tipRed.rotation.x = Math.PI / 2;
+          tipRed.position.z = POLE_LEN - 0.22;
+
+          const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.09, 0.24), darkMat);
+          shoe.position.z = POLE_LEN;
+
+          piv.add(shaft, tipRed, shoe);
+          trolley.add(piv);
+          polePivots.push(piv);
+          poleShoeMeshes.push(shoe);
+
+          // Retriever rope connecting pole tip to rear red retriever drum
+          const ropeGeo = new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(px, ROOF_Y + 0.5, -5.5),
+            retrieverPos[idx]
+          ]);
+          const ropeLine = new THREE.Line(ropeGeo, new THREE.LineBasicMaterial({ color: 0x0f172a }));
+          trolley.add(ropeLine);
+          retrieverRopes.push(ropeLine);
+        });
+
+        const sparkMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.16, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.9 })
+        );
+        sparkMesh.visible = false;
+        scene.add(sparkMesh);
+
+        // =========================================================================
+        // 7. ROUTES, RIVNE BUS STOPS & SEQUENTIAL PASSENGERS
+        // =========================================================================
+        const ROUTES = {
+          7: {
+            num: '7',
+            banner: 'ЛЬОНОКОМБІНАТ — ЮВІЛЕЙНИЙ',
+            stops: [
+              { name: 'Льонокомбінат', z: 45 },
+              { name: 'ТРЦ «Чайка»', z: 240 },
+              { name: 'Автовокзал', z: 440 },
+              { name: 'Театральна площа', z: 650 },
+              { name: 'ЦУМ • Соборна', z: 870 },
+              { name: 'Північний ринок', z: 1100 },
+              { name: 'Ювілейний (Кінцева)', z: 1340 }
+            ]
+          },
+          2: {
+            num: '2',
+            banner: 'БОЯРКА — ЛЬОНОКОМБІНАТ',
+            stops: [
+              { name: 'Боярка (Кінцева)', z: 45 },
+              { name: 'Залізничний вокзал', z: 250 },
+              { name: 'Театральна площа', z: 470 },
+              { name: 'ЦУМ • Соборна', z: 700 },
+              { name: 'ТРЦ «Чайка»', z: 950 },
+              { name: 'Льонокомбінат', z: 1220 }
+            ]
+          }
+        };
+
+        const stopObjects = [];
+        const activePassengers = [];
+        const paxShirtPalette = [0x2563eb, 0xdc2626, 0x059669, 0x7c3aed, 0xd97706, 0x0891b2];
+
+        function clearStopObjects() {
+          stopObjects.forEach(st => {
+            if (st.group) scene.remove(st.group);
+            st.waiters.forEach(w => scene.remove(w.mesh));
+          });
+          stopObjects.length = 0;
+        }
+
+        function buildStopsForRoute(routeNum) {
+          clearStopObjects();
+          const rData = ROUTES[routeNum];
+          rData.stops.forEach((sInfo, idx) => {
+            const g = new THREE.Group();
+            g.position.set(0, 0, sInfo.z);
+
+            // Green stop zone in right lane (x = -4.8)
+            const zone = new THREE.Mesh(
+              new THREE.PlaneGeometry(3.8, 15.5),
+              new THREE.MeshBasicMaterial({ color: 0x10b981, transparent: true, opacity: 0.34 })
+            );
+            zone.rotation.x = -Math.PI / 2;
+            zone.position.set(-4.8, 0.02, 0);
+
+            // Shelter on right sidewalk (x = -8.6)
+            const shelterBack = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 4.4), new THREE.MeshLambertMaterial({ color: 0x1e40af }));
+            shelterBack.position.set(-9.4, 1.43, 0);
+            const shelterRoof = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 4.8), new THREE.MeshLambertMaterial({ color: 0x2563eb }));
+            shelterRoof.position.set(-8.6, 2.72, 0);
+            const signBoard = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.35, 0.44),
+              new THREE.MeshBasicMaterial({ map: makeTextTex(sInfo.name, '#ffffff', '#1e3a8a', '800 22px Inter', 256, 72), side: THREE.DoubleSide })
+            );
+            signBoard.rotation.y = Math.PI / 2;
+            signBoard.position.set(-7.68, 2.42, 0);
+
+            g.add(zone, shelterBack, shelterRoof, signBoard);
+            scene.add(g);
+
+            // Spawn 2-3 waiting passengers at this stop
+            const waiters = [];
+            const count = 2 + (idx % 2);
+            for (let w = 0; w < count; w++) {
+              const pMesh = createPerson(paxShirtPalette[(idx + w) % paxShirtPalette.length], null, false);
+              const wx = -7.85 - (w % 2) * 0.45;
+              const wz = sInfo.z - 1.4 + w * 1.4;
+              pMesh.position.set(wx, 0.18, wz);
+              pMesh.rotation.y = Math.PI / 2; // Facing the road (+X)
+              scene.add(pMesh);
+              waiters.push({ mesh: pMesh, worldX: wx, worldZ: wz });
+            }
+
+            stopObjects.push({
+              name: sInfo.name,
+              z: sInfo.z,
+              group: g,
+              zoneMat: zone.material,
+              waiters,
+              completed: false,
+              alightingSpawned: false,
+              boardingReleased: false,
+              releaseTimer: 0
+            });
+          });
+        }
+
+        function seedInitialPassengers() {
+          activePassengers.forEach(p => {
+            if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
+          });
+          activePassengers.length = 0;
+          seatSlots.forEach(s => { s.occupiedBy = null; });
+
+          for (let i = 0; i < 6; i++) {
+            const slot = seatSlots[i];
+            if (!slot) break;
+            const pMesh = createPerson(paxShirtPalette[i % paxShirtPalette.length], null, false);
+            pMesh.position.set(slot.x, FLOOR_Y - 0.14, slot.z);
+            trolley.add(pMesh);
+            const paxObj = {
+              mesh: pMesh,
+              state: 'seated',
+              slot,
+              doorZ: doorCentersZ[1],
+              walkPhase: i
+            };
+            slot.occupiedBy = paxObj;
+            activePassengers.push(paxObj);
+          }
+        }
+
+        // =========================================================================
+        // 8. TRAFFIC LIGHTS, CROSSWALKS, PEDESTRIANS & LIVE TRAFFIC (BUG-FREE)
+        // =========================================================================
+        const intersections = [];
+        const pedestrians = [];
+
+        [150, 350, 560, 780, 1020, 1260].forEach((iz, idx) => {
+          // Zebra crosswalk stripes
+          for (let sx = -6.0; sx <= 6.0; sx += 1.2) {
+            const stripe = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.65, 3.2),
+              new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+            );
+            stripe.rotation.x = -Math.PI / 2;
+            stripe.position.set(sx, 0.02, iz);
+            scene.add(stripe);
+          }
+
+          // Stop line before crosswalk in right lane
+          const stopLine = new THREE.Mesh(
+            new THREE.PlaneGeometry(6.6, 0.35),
+            new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+          );
+          stopLine.rotation.x = -Math.PI / 2;
+          stopLine.position.set(-3.5, 0.02, iz - 2.6);
+          scene.add(stopLine);
+
+          // Traffic light pole on right curb
+          const tlPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 4.4, 8), poleMat);
+          tlPole.position.set(-7.2, 2.2, iz - 2.2);
+          const tlBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.05, 0.32), darkMat);
+          tlBox.position.set(-7.2, 3.9, iz - 2.2);
+
+          const redMat = new THREE.MeshBasicMaterial({ color: 0x450a0a });
+          const yelMat = new THREE.MeshBasicMaterial({ color: 0x451a03 });
+          const grnMat = new THREE.MeshBasicMaterial({ color: 0x22c55e });
+
+          const rBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), redMat);
+          rBulb.position.set(-7.2, 4.22, iz - 2.37);
+          const yBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), yelMat);
+          yBulb.position.set(-7.2, 3.90, iz - 2.37);
+          const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), grnMat);
+          gBulb.position.set(-7.2, 3.58, iz - 2.37);
+
+          scene.add(tlPole, tlBox, rBulb, yBulb, gBulb);
+
+          intersections.push({
+            z: iz,
+            stopLineZ: iz - 2.6,
+            phaseOffset: idx * 7.5,
+            lightState: 'green', // 'green' | 'yellow' | 'red'
+            redMat,
+            yelMat,
+            grnMat,
+            finedThisCycle: false
+          });
+
+          // Pedestrian waiting/crossing at crosswalk
+          const pedMesh = createPerson(paxShirtPalette[(idx + 2) % paxShirtPalette.length], null, false);
+          pedMesh.position.set(-7.8, 0.18, iz);
+          scene.add(pedMesh);
+          pedestrians.push({
+            mesh: pedMesh,
+            z: iz,
+            x: -7.8,
+            dir: 1,
+            crossing: false,
+            hitCooldown: 0
+          });
+        });
+
+        // Live Traffic Vehicles + Colleague Rivne Trolleybuses (№106, №156, №176)
+        const trafficVehicles = [];
+        const colleagueSpecs = [
+          { num: '106', driver: 'Святослав', lowCol: 0xdc2626, topCol: 0xf8fafc, route: '7' },
+          { num: '156', driver: 'Микола', lowCol: 0x1557b0, topCol: 0xf2efe4, route: '2' },
+          { num: '176', driver: 'Олександр', lowCol: 0x16a34a, topCol: 0xf8fafc, route: '7' }
+        ];
+
+        function createTrafficVehicle(kind, lane, startZ, specIdx) {
+          const g = new THREE.Group();
+          let brakeMat = new THREE.MeshBasicMaterial({ color: 0x7f1d1d });
+          let hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+          let halfLen = 2.2;
+          let colleagueDriver = null;
+          let colleagueInfo = null;
+
+          if (kind === 'trolley') {
+            halfLen = 5.6;
+            const spec = colleagueSpecs[specIdx % colleagueSpecs.length];
+            colleagueInfo = spec;
+
+            const bodyLow = new THREE.Mesh(new THREE.BoxGeometry(2.45, 0.92, 11.1), new THREE.MeshLambertMaterial({ color: spec.lowCol }));
+            bodyLow.position.y = 1.16;
+            const bodyTop = new THREE.Mesh(new THREE.BoxGeometry(2.42, 1.56, 11.1), new THREE.MeshLambertMaterial({ color: spec.topCol }));
+            bodyTop.position.y = 2.40;
+            const winBand = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.96, 10.6), darkMat);
+            winBand.position.y = 2.38;
+
+            const cabBackdrop = new THREE.Mesh(
+              new THREE.PlaneGeometry(2.22, 0.94),
+              new THREE.MeshBasicMaterial({ color: 0x334155 })
+            );
+            cabBackdrop.position.set(0, 2.38, 3.85);
+            const fGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 0.95), glassMat);
+            fGlass.position.set(0, 2.38, 5.56);
+
+            colleagueDriver = createPerson(0x1e293b, 0x0f172a, true);
+            colleagueDriver.position.set(0.55, 0.72, 4.45);
+
+            const numBadge = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.52, 0.26),
+              new THREE.MeshBasicMaterial({ map: makeTextTex(spec.num, '#ffffff', '#0f172a', '900 68px Inter', 160, 84) })
+            );
+            numBadge.position.set(0.75, 1.32, 5.57);
+
+            const rBadge = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.36, 0.42),
+              new THREE.MeshBasicMaterial({ map: makeTextTex(spec.route, '#dc2626', '#ffffff', '900 100px Inter', 120, 140) })
+            );
+            rBadge.position.set(-0.82, 2.08, 5.57);
+
+            hlMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.05), hlMat);
+            hl.position.set(0, 1.05, 5.57);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.18, 0.05), brakeMat);
+            tl.position.set(0, 1.05, -5.57);
+
+            // Two poles reaching up to oncoming wires
+            [-0.28, 0.28].forEach(px => {
+              const p = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 5.2, 6), new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+              p.position.set(px, 4.35, -3.1);
+              p.rotation.x = -0.45;
+              g.add(p);
+            });
+
+            g.add(bodyLow, bodyTop, winBand, cabBackdrop, fGlass, colleagueDriver, numBadge, rBadge, hl, tl);
+          } else if (kind === 'marshrutka') {
+            halfLen = 3.15;
+            const routeNum = ['35', '45', '56'][specIdx % 3];
+            const body = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.85, 6.3), new THREE.MeshLambertMaterial({ color: 0xfacc15 }));
+            body.position.y = 1.32;
+            const glassBand = new THREE.Mesh(new THREE.BoxGeometry(2.19, 0.72, 5.9), darkMat);
+            glassBand.position.y = 1.72;
+            const mCabBg = new THREE.Mesh(new THREE.PlaneGeometry(1.98, 0.68), new THREE.MeshBasicMaterial({ color: 0x475569 }));
+            mCabBg.position.set(0, 1.72, 2.2);
+            const mGlass = new THREE.Mesh(new THREE.PlaneGeometry(2.02, 0.70), glassMat);
+            mGlass.position.set(0, 1.72, 3.16);
+            colleagueDriver = createPerson(0x0f172a, 0x1e293b, true);
+            colleagueDriver.position.set(0.45, 0.35, 2.45);
+            const sign = new THREE.Mesh(
+              new THREE.PlaneGeometry(0.46, 0.34),
+              new THREE.MeshBasicMaterial({ map: makeTextTex(routeNum, '#ffffff', '#0f172a', '900 72px Inter', 96, 72) })
+            );
+            sign.position.set(-0.65, 1.82, 3.17);
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.05), hlMat);
+            hl.position.set(0, 0.78, 3.17);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 0.05), brakeMat);
+            tl.position.set(0, 0.78, -3.17);
+            g.add(body, glassBand, mCabBg, mGlass, colleagueDriver, sign, hl, tl);
+          } else {
+            halfLen = 2.25;
+            const carColors = [0xef4444, 0x3b82f6, 0xf8fafc, 0x10b981, 0xf59e0b];
+            const col = carColors[specIdx % carColors.length];
+            const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.68, 4.4), new THREE.MeshLambertMaterial({ color: col }));
+            chassis.position.y = 0.68;
+            const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.56, 2.3), darkMat);
+            cabin.position.set(0, 1.26, -0.15);
+            const hl = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.05), hlMat);
+            hl.position.set(0, 0.68, 2.21);
+            const tl = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.05), brakeMat);
+            tl.position.set(0, 0.68, -2.21);
+            g.add(chassis, cabin, hl, tl);
+          }
+
+          // Wheels
+          const wheels = [];
+          const wZ = kind === 'trolley' ? [-3.4, 3.4] : [-1.45, 1.45];
+          const wX = kind === 'trolley' ? [-1.05, 1.05] : [-0.85, 0.85];
+          wZ.forEach(wz => {
+            wX.forEach(wx => {
+              const wm = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.24, 12), tireMat);
+              wm.rotation.z = Math.PI / 2;
+              wm.position.set(wx, 0.42, wz);
+              g.add(wm);
+              wheels.push(wm);
+            });
+          });
+
+          const isOncoming = lane === 'oncoming';
+          g.position.set(isOncoming ? 3.5 : -3.5, 0, startZ);
+          g.rotation.y = isOncoming ? Math.PI : 0;
+          scene.add(g);
+
+          trafficVehicles.push({
+            mesh: g,
+            kind,
+            lane,
+            isOncoming,
+            halfLen,
+            baseSpeed: isOncoming ? (10 + (specIdx % 4) * 1.4) : (9.5 + (specIdx % 3) * 1.5),
+            speed: 10,
+            wheels,
+            brakeMat,
+            hlMat,
+            colleagueDriver,
+            colleagueInfo,
+            greeted: false,
+            waveTimer: 0,
+            flashTimer: 0
+          });
+        }
+
+        // Populate oncoming and same-lane vehicles
+        for (let i = 0; i < 9; i++) {
+          const z = 110 + i * 165;
+          if (i % 3 === 0) {
+            createTrafficVehicle('trolley', 'oncoming', z, i / 3);
+          } else if (i % 3 === 1) {
+            createTrafficVehicle('marshrutka', 'oncoming', z, i);
+          } else {
+            createTrafficVehicle('car', 'oncoming', z, i);
+          }
+        }
+        for (let i = 0; i < 5; i++) {
+          createTrafficVehicle(i % 2 === 0 ? 'car' : 'marshrutka', 'same', 175 + i * 260, i + 1);
+        }
+
+        // Patrol Police 102 Car (Appears safely on right shoulder upon violation)
+        const policeGroup = new THREE.Group();
+        const polBody = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.68, 4.5), new THREE.MeshLambertMaterial({ color: 0xf8fafc }));
+        polBody.position.y = 0.68;
+        const polStripe = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.24, 4.52), new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }));
+        polStripe.position.y = 0.68;
+        const polCab = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.56, 2.2), darkMat);
+        polCab.position.set(0, 1.26, -0.15);
+        const beaconRedMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+        const beaconBlueMat = new THREE.MeshBasicMaterial({ color: 0x3b82f6 });
+        const beaconL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.24), beaconRedMat);
+        beaconL.position.set(0.32, 1.60, -0.1);
+        const beaconR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.14, 0.24), beaconBlueMat);
+        beaconR.position.set(-0.32, 1.60, -0.1);
+        policeGroup.add(polBody, polStripe, polCab, beaconL, beaconR);
+        policeGroup.visible = false;
+        scene.add(policeGroup);
+
+        // Snow/Weather Particle System
+        const snowCount = 450;
+        const snowPositions = new Float32Array(snowCount * 3);
+        for (let i = 0; i < snowCount; i++) {
+          snowPositions[i * 3] = (Math.random() - 0.5) * 60;
+          snowPositions[i * 3 + 1] = Math.random() * 24;
+          snowPositions[i * 3 + 2] = (Math.random() - 0.5) * 80;
+        }
+        const snowGeo = new THREE.BufferGeometry();
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+        const precipPoints = new THREE.Points(
+          snowGeo,
+          new THREE.PointsMaterial({ color: 0xffffff, size: 0.22, transparent: true, opacity: 0.85 })
+        );
+        precipPoints.visible = false;
+        scene.add(precipPoints);
+
+        // =========================================================================
+        // 9. SIMULATION STATE, ПДР ENFORCEMENT & COLLEAGUE GREETINGS
+        // =========================================================================
+        const state = {
+          started: false,
+          gameOver: false,
+          routeNum: 7,
+          weatherMode: 0,
+          camMode: 0, // 0 Cabin, 1 Salon, 2 Outside, 3 Street Walk
+          speed: 0,
+          steer: 0,
+          heading: 0,
+          cash: 200,
+          points: 0,
+          finesLog: [],
+          doorsOpen: false,
+          doorOpenAmt: 0,
+          lightsOn: false,
+          flashTimer: 0,
+          kolyaWaveTimer: 0,
+          hazardOn: false,
+          polesRaised: true,
+          poleRaiseAmt: 1.0,
+          oncomingTimer: 0,
+          oncomingWarned: false,
+          collisionCooldown: 0,
+          policeVisibleTimer: 0,
+          brakeStopHold: 0,
+          lookYaw: 0,
+          lookPitch: -0.05,
+          walkerPos: new THREE.Vector3(-6.2, 1.68, 10),
+          walkerYaw: 0,
+          joyX: 0,
+          joyY: 0
+        };
+
+        const controls = {
+          gas: false,
+          brake: false,
+          left: false,
+          right: false
+        };
+
+        let toastTimer = 0;
+        function showToast(msg, isAlert) {
+          const box = document.getElementById('toast-box');
+          const txt = document.getElementById('toast-text');
+          if (!box || !txt) return;
+          txt.textContent = msg;
+          box.classList.remove('hidden');
+          if (isAlert) box.classList.add('siren-alert');
+          else box.classList.remove('siren-alert');
+          toastTimer = 3.4;
+        }
+
+        function summonPoliceOnShoulder() {
+          policeGroup.visible = true;
+          policeGroup.position.set(-5.85, 0, trolley.position.z + 13.5);
+          policeGroup.rotation.y = 0;
+          state.policeVisibleTimer = 7.5;
+        }
+
+        function triggerGameOver(title, reason) {
+          if (state.gameOver) return;
+          state.gameOver = true;
+          state.speed = 0;
+          audio.stopHorn();
+          audio.playFineSiren();
+          summonPoliceOnShoulder();
+
+          document.getElementById('go-title').textContent = title;
+          document.getElementById('go-reason').textContent = reason;
+          document.getElementById('go-cash').textContent = state.cash + ' ₴';
+          document.getElementById('go-pts').textContent = state.points + '/5';
+
+          const list = document.getElementById('go-fines-list');
+          list.innerHTML = '';
+          state.finesLog.forEach(item => {
+            const row = document.createElement('div');
+            row.className = 'flex justify-between text-slate-200 border-b border-white/10 pb-1';
+            row.innerHTML = '<span>' + item.desc + '</span><span class="text-red-400 font-bold">-' + item.amount + ' ₴</span>';
+            list.appendChild(row);
+          });
+
+          document.getElementById('gameover-modal').classList.remove('hidden');
+        }
+
+        function issueFine(desc, amount, pts, summonPolice, immediateCriminal) {
+          if (state.gameOver) return;
+          state.cash = Math.max(0, state.cash - amount);
+          state.points = Math.min(5, state.points + pts);
+          state.finesLog.push({ desc, amount });
+          audio.playFineSiren();
+          showToast('🚓 ШТРАФ ПДР: ' + desc + ' (-' + amount + ' ₴)', true);
+
+          if (summonPolice) summonPoliceOnShoulder();
+
+          if (immediateCriminal) {
+            triggerGameOver(
+              'КРИМІНАЛЬНЕ ПРОВАДЖЕННЯ (СТ. 286 ККУ)',
+              desc + '. Поліція 102 затримала водія та відсторонила від керування.'
+            );
+          } else if (state.points >= 5) {
+            triggerGameOver(
+              'ПОЗБАВЛЕННЯ ВОДІЙСЬКИХ ПРАВ',
+              'Накопичено 5/5 штрафних балів ПДР за зміну. Поліція Рівного припинила рейс.'
+            );
+          }
+        }
+
+        function triggerColleagueGreeting(actionWord) {
+          let greetedAny = false;
+          trafficVehicles.forEach(v => {
+            if (!v.isOncoming || v.greeted) return;
+            const dz = v.mesh.position.z - trolley.position.z;
+            if (dz > -6 && dz < 95) {
+              v.greeted = true;
+              v.waveTimer = 2.4;
+              v.flashTimer = 0.55;
+              greetedAny = true;
+
+              setTimeout(() => {
+                if (state.gameOver) return;
+                audio.playDoubleHorn(v.kind === 'trolley' ? 295 : 370);
+                audio.playCoin();
+                state.cash += 25;
+                if (v.kind === 'trolley' && v.colleagueInfo) {
+                  showToast(
+                    '👋 Водій ' + v.colleagueInfo.driver + ' (Борт №' + v.colleagueInfo.num + ') блимнув і посигналив у відповідь! (+25 ₴)',
+                    false
+                  );
+                } else {
+                  showToast('👋 Колега на зустрічній смузі привітався у відповідь! (+25 ₴)', false);
+                }
+              }, 340);
+            }
+          });
+          if (!greetedAny) {
+            showToast('Коля ' + actionWord + ' на лінії', false);
+          }
+        }
+
+        // =========================================================================
+        // 10. PLAYER ACTIONS (DOORS, LIGHTS, FLASH, POLES, CAMERAS, ROUTE, WEATHER)
+        // =========================================================================
+        function toggleDoors() {
+          if (state.gameOver) return;
+          try { audio.init(); } catch (e) {}
+          if (Math.abs(state.speed) > 1.2) {
+            issueFine('Відкриття дверей під час руху тролейбуса', 255, 1, false, false);
+            return;
+          }
+          state.doorsOpen = !state.doorsOpen;
+          audio.playDoorHiss();
+          const btn = document.getElementById('btn-doors');
+          if (btn) {
+            btn.className = state.doorsOpen
+              ? 'tap-btn px-2.5 py-1.5 rounded-xl bg-emerald-600 border border-emerald-300 text-[11px] font-extrabold text-white flex items-center gap-1 shrink-0'
+              : 'tap-btn px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-[11px] font-extrabold text-white flex items-center gap-1 shrink-0';
+          }
+          if (state.doorsOpen) {
+            // Check if aligned with a Rivne bus stop
+            const nearStop = stopObjects.find(st => Math.abs(st.z - trolley.position.z) < 9.5 && trolley.position.x < -2.2);
+            if (!nearStop) {
+              issueFine('Посадка/висадка пасажирів поза межами зупинки', 340, 1, false, false);
+            } else {
+              showToast('🚪 Двері відчинено — зупинка «' + nearStop.name + '»', false);
+            }
+          } else {
+            showToast('🚪 Двері зачинено — можна рушати', false);
+          }
+        }
+
+        function toggleLights() {
+          try { audio.init(); } catch (e) {}
+          audio.playRelayClick();
+          state.lightsOn = !state.lightsOn;
+          headBeamGroup.visible = state.lightsOn;
+          const btn = document.getElementById('btn-lights');
+          if (btn) {
+            btn.className = state.lightsOn
+              ? 'tap-btn w-8 h-8 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs flex items-center justify-center shrink-0'
+              : 'tap-btn w-8 h-8 rounded-xl bg-slate-800 border border-white/15 text-xs flex items-center justify-center shrink-0';
+          }
+        }
+
+        function flashHighBeams() {
+          try { audio.init(); } catch (e) {}
+          audio.playRelayClick();
+          state.flashTimer = 0.44;
+          state.kolyaWaveTimer = 1.9;
+          triggerColleagueGreeting('блимнув фарами');
+        }
+
+        function toggleHazard() {
+          try { audio.init(); } catch (e) {}
+          audio.playRelayClick();
+          state.hazardOn = !state.hazardOn;
+          const btn = document.getElementById('btn-hazard');
+          if (btn) {
+            btn.className = state.hazardOn
+              ? 'tap-btn w-8 h-8 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold flex items-center justify-center shrink-0'
+              : 'tap-btn w-8 h-8 rounded-xl bg-slate-800 border border-white/15 text-xs font-bold flex items-center justify-center shrink-0';
+          }
+        }
+
+        function togglePoles() {
+          try { audio.init(); } catch (e) {}
+          if (state.camMode === 3) {
+            const rearWorld = new THREE.Vector3(0, 1.2, rZ - 1.2).applyMatrix4(trolley.matrixWorld);
+            const dist = state.walkerPos.distanceTo(rearWorld);
+            if (dist > 4.8) {
+              showToast('Підійдіть ближче до задньої частини тролейбуса, щоб поправити штанги!', false);
+              return;
+            }
+          }
+          state.polesRaised = !state.polesRaised;
+          audio.playRelayClick();
+          const btn = document.getElementById('btn-poles');
+          if (btn) {
+            btn.className = state.polesRaised
+              ? 'tap-btn w-8 h-8 rounded-xl bg-emerald-600/85 border border-emerald-400 text-xs flex items-center justify-center shrink-0'
+              : 'tap-btn w-8 h-8 rounded-xl bg-red-600/85 border border-red-400 text-xs flex items-center justify-center shrink-0';
+          }
+          showToast(
+            state.polesRaised ? '⚡ Штанги поставлено на контактні проводи (600 В)' : '⬇️ Штанги опущено на дах тролейбуса',
+            false
+          );
+        }
+
+        function setCameraMode(mode) {
+          state.camMode = mode;
+          state.lookYaw = 0;
+          state.lookPitch = mode === 2 ? -0.14 : -0.05;
+
+          document.querySelectorAll('.cam-btn').forEach(b => {
+            const active = Number(b.dataset.cam) === mode;
+            b.className = active
+              ? 'cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold bg-blue-600 text-white'
+              : 'cam-btn tap-btn px-2.5 py-1 rounded-xl text-[11px] font-bold text-slate-300 hover:bg-white/10';
+          });
+
+          const driveCtrl = document.getElementById('drive-controls');
+          const streetCtrl = document.getElementById('street-controls');
+          if (mode === 3) {
+            // Spawn Kolya on sidewalk next to front door
+            const exitPt = new THREE.Vector3(-2.1, 1.68, 4.2).applyMatrix4(trolley.matrixWorld);
+            state.walkerPos.set(exitPt.x, 1.68, exitPt.z);
+            state.walkerYaw = state.heading;
+            driveCtrl.classList.add('hidden');
+            streetCtrl.classList.remove('hidden');
+            showToast('🚶 Ви вийшли надвір — обійдіть тролейбус або поправте штанги ззаду', false);
+          } else {
+            driveCtrl.classList.remove('hidden');
+            streetCtrl.classList.add('hidden');
+          }
+        }
+
+        function setRouteNumber(num) {
+          state.routeNum = num;
+          const rData = ROUTES[num];
+          const badge = document.getElementById('hud-route-badge');
+          if (badge) badge.textContent = rData.num;
+
+          const rTex = makeTextTex(rData.num, '#dc2626', '#ffffff', '900 110px Inter', 128, 160, '#cbd5e1');
+          frontRouteMesh.material.map = rTex;
+          frontRouteMesh.material.needsUpdate = true;
+          rearRouteMesh.material.map = rTex;
+          rearRouteMesh.material.needsUpdate = true;
+
+          destBannerMesh.material.map = makeTextTex(rData.banner, '#fef08a', '#0f172a', '800 22px Inter', 384, 64);
+          destBannerMesh.material.needsUpdate = true;
+
+          buildStopsForRoute(num);
+        }
+        window.__setRouteFn = setRouteNumber;
+
+        function setWeatherByIndex(wIdx) {
+          state.weatherMode = wIdx % 4;
+          const btn = document.getElementById('btn-weather');
+          const labels = ['☀️ Погода: День', '🌅 Погода: Вечір', '🌙 Погода: Ніч', '❄️ Погода: Зима'];
+          if (btn) btn.textContent = labels[state.weatherMode];
+
+          const isNight = state.weatherMode === 2;
+          const isSunset = state.weatherMode === 1;
+          const isWinter = state.weatherMode === 3;
+          precipPoints.visible = isWinter;
+
+          if (state.weatherMode === 0) {
+            scene.background.setHex(0x60a5fa);
+            scene.fog.color.setHex(0x60a5fa);
+            ambientLight.intensity = 0.65;
+            hemiLight.intensity = 0.78;
+            sunLight.intensity = 0.95;
+            sunLight.color.setHex(0xfffbeb);
+            renderer.setClearColor(0x60a5fa, 1);
+            centralPark.material.color.setHex(0x4d7c0f);
+          } else if (isSunset) {
+            scene.background.setHex(0xd97742);
+            scene.fog.color.setHex(0x9a4e32);
+            ambientLight.intensity = 0.42;
+            hemiLight.intensity = 0.55;
+            sunLight.intensity = 0.85;
+            sunLight.color.setHex(0xfdba74);
+            renderer.setClearColor(0xd97742, 1);
+            centralPark.material.color.setHex(0x4d7c0f);
+            if (!state.lightsOn) toggleLights();
+          } else if (isNight) {
+            scene.background.setHex(0x0b1224);
+            scene.fog.color.setHex(0x0b1224);
+            ambientLight.intensity = 0.32;
+            hemiLight.intensity = 0.36;
+            sunLight.intensity = 0.32;
+            sunLight.color.setHex(0x93c5fd);
+            renderer.setClearColor(0x0b1224, 1);
+            centralPark.material.color.setHex(0x1e293b);
+            if (!state.lightsOn) toggleLights();
+          } else {
+            scene.background.setHex(0x94a3b8);
+            scene.fog.color.setHex(0x94a3b8);
+            ambientLight.intensity = 0.52;
+            hemiLight.intensity = 0.65;
+            sunLight.intensity = 0.60;
+            sunLight.color.setHex(0xe2e8f0);
+            renderer.setClearColor(0x94a3b8, 1);
+            centralPark.material.color.setHex(0xe2e8f0);
+            if (!state.lightsOn) toggleLights();
+          }
+
+          streetLampMat.color.setHex(isNight || isSunset ? 0xfef08a : 0xf8fafc);
+          cityBuildings.forEach(b => {
+            b.mesh.material = isNight ? buildingMaterialsNight[b.matIdx] : buildingMaterialsDay[b.matIdx];
+          });
+        }
+        window.__setWeatherFn = setWeatherByIndex;
+
+        function resetShift() {
+          state.gameOver = false;
+          state.speed = 0;
+          state.steer = 0;
+          state.heading = 0;
+          state.cash = 200;
+          state.points = 0;
+          state.finesLog = [];
+          state.doorsOpen = false;
+          state.doorOpenAmt = 0;
+          state.polesRaised = true;
+          state.poleRaiseAmt = 1.0;
+          state.oncomingTimer = 0;
+          state.oncomingWarned = false;
+          policeGroup.visible = false;
+          trolley.position.set(-3.5, 0, 12);
+          trolley.rotation.set(0, 0, 0);
+
+          intersections.forEach(inter => { inter.finedThisCycle = false; });
+          trafficVehicles.forEach((v, idx) => {
+            v.greeted = false;
+            v.waveTimer = 0;
+            v.mesh.position.z = v.isOncoming ? (110 + idx * 145) : (175 + idx * 210);
+          });
+
+          setRouteNumber(state.routeNum);
+          seedInitialPassengers();
+          setCameraMode(0);
+          document.getElementById('gameover-modal').classList.add('hidden');
+        }
+
+        function launchGame() {
+          try { audio.init(); } catch (e) {}
+          state.started = true;
+          document.getElementById('start-modal').classList.add('hidden');
+          document.getElementById('hud-top').classList.remove('hidden');
+          document.getElementById('hud-bottom').classList.remove('hidden');
+          setRouteNumber(window.__selectedRouteOnStart || 7);
+          setWeatherByIndex(window.__selectedWeatherOnStart || 0);
+          seedInitialPassengers();
+          setCameraMode(0);
+          showToast('🚍 Гарної зміни! Під’їжджайте до правої зупинки «' + ROUTES[state.routeNum].stops[0].name + '»', false);
+        }
+        window.__launchTrolleyGame = launchGame;
+
+        // =========================================================================
+        // 11. INPUT BINDINGS (MULTITOUCH PEDALS, VIRTUAL JOYSTICK, DRAG LOOK, KEYS)
+        // =========================================================================
+        function bindHoldButton(el, keyName) {
+          if (!el) return;
+          const down = (e) => {
+            e.preventDefault();
+            try { audio.init(); } catch (err) {}
+            controls[keyName] = true;
+            el.classList.add('pressed');
+          };
+          const up = (e) => {
+            if (e) e.preventDefault();
+            controls[keyName] = false;
+            el.classList.remove('pressed');
+          };
+          el.addEventListener('pointerdown', down);
+          el.addEventListener('pointerup', up);
+          el.addEventListener('pointercancel', up);
+          el.addEventListener('pointerleave', up);
+        }
+
+        bindHoldButton(document.getElementById('btn-gas'), 'gas');
+        bindHoldButton(document.getElementById('btn-brake'), 'brake');
+        bindHoldButton(document.getElementById('btn-left'), 'left');
+        bindHoldButton(document.getElementById('btn-right'), 'right');
+
+        document.getElementById('btn-doors').addEventListener('click', toggleDoors);
+        document.getElementById('btn-flash').addEventListener('click', flashHighBeams);
+        document.getElementById('btn-lights').addEventListener('click', toggleLights);
+        document.getElementById('btn-hazard').addEventListener('click', toggleHazard);
+        document.getElementById('btn-poles').addEventListener('click', togglePoles);
+        document.getElementById('btn-street-poles').addEventListener('click', togglePoles);
+        document.getElementById('btn-board-cab').addEventListener('click', () => setCameraMode(0));
+
+        const hornBtn = document.getElementById('btn-horn');
+        let btnHornStart = 0;
+        hornBtn.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          if (state.gameOver) return;
+          try { audio.init(); } catch (err) {}
+          btnHornStart = performance.now();
+          state.kolyaWaveTimer = 1.9;
+          hornBtn.classList.add('pressed');
+          audio.startHorn(310, 390);
+          triggerColleagueGreeting('посигналив');
+        });
+        const releaseHornBtn = () => {
+          hornBtn.classList.remove('pressed');
+          audio.stopHorn();
+          if (performance.now() - btnHornStart < 220) {
+            audio.playDoubleHorn(330);
+          }
+        };
+        hornBtn.addEventListener('pointerup', releaseHornBtn);
+        hornBtn.addEventListener('pointercancel', releaseHornBtn);
+
+        document.querySelectorAll('.cam-btn').forEach(btn => {
+          btn.addEventListener('click', () => setCameraMode(Number(btn.dataset.cam)));
+        });
+
+        document.getElementById('btn-menu').addEventListener('click', () => {
+          document.getElementById('menu-modal').classList.remove('hidden');
+        });
+        document.getElementById('btn-close-menu').addEventListener('click', () => {
+          document.getElementById('menu-modal').classList.add('hidden');
+        });
+        document.getElementById('btn-toggle-route').addEventListener('click', () => {
+          setRouteNumber(state.routeNum === 7 ? 2 : 7);
+          seedInitialPassengers();
+          document.getElementById('menu-modal').classList.add('hidden');
+          showToast('🔄 Обрано маршрут №' + state.routeNum, false);
+        });
+        document.getElementById('btn-weather').addEventListener('click', () => {
+          setWeatherByIndex((state.weatherMode + 1) % 4);
+        });
+        document.getElementById('btn-toggle-sound').addEventListener('click', () => {
+          audio.enabled = !audio.enabled;
+          document.getElementById('btn-toggle-sound').textContent = audio.enabled
+            ? '🔊 Звук двигуна та сигналу: УВІМК'
+            : '🔇 Звук двигуна та сигналу: ВИМК';
+        });
+        document.getElementById('btn-alarm').addEventListener('click', () => {
+          audio.playAlarmChirp();
+          state.flashTimer = 0.35;
+          showToast('🚨 Охоронна сигналка Škoda 14Tr №146', false);
+        });
+        document.getElementById('btn-reset-line').addEventListener('click', () => {
+          trolley.position.x = -3.5;
+          state.heading = 0;
+          state.steer = 0;
+          state.oncomingTimer = 0;
+          state.oncomingWarned = false;
+          document.getElementById('menu-modal').classList.add('hidden');
+          showToast('✅ Тролейбус повернуто на праву смугу під проводи', false);
+        });
+        document.getElementById('btn-restart-shift').addEventListener('click', resetShift);
+
+        // Camera drag/swipe look on canvas
+        let draggingLook = false;
+        let lastLookX = 0;
+        let lastLookY = 0;
+        canvas.addEventListener('pointerdown', e => {
+          if (e.pointerType === 'mouse' && e.button !== 0) return;
+          draggingLook = true;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+        });
+        window.addEventListener('pointermove', e => {
+          if (!draggingLook) return;
+          const dx = e.clientX - lastLookX;
+          const dy = e.clientY - lastLookY;
+          lastLookX = e.clientX;
+          lastLookY = e.clientY;
+          if (state.camMode === 3) {
+            state.walkerYaw -= dx * 0.006;
+            state.lookPitch = Math.max(-0.55, Math.min(0.65, state.lookPitch - dy * 0.005));
+          } else {
+            state.lookYaw = Math.max(-1.65, Math.min(1.65, state.lookYaw - dx * 0.0055));
+            state.lookPitch = Math.max(-0.55, Math.min(0.65, state.lookPitch - dy * 0.0045));
+          }
+        });
+        window.addEventListener('pointerup', () => { draggingLook = false; });
+
+        // Virtual Joystick for Mode 4 (Надвір)
+        const joyBase = document.getElementById('joy-base');
+        const joyKnob = document.getElementById('joy-knob');
+        let joyActive = false;
+        function updateJoy(clientX, clientY) {
+          const rect = joyBase.getBoundingClientRect();
+          const cx = rect.left + rect.width / 2;
+          const cy = rect.top + rect.height / 2;
+          const maxR = rect.width * 0.36;
+          let dx = clientX - cx;
+          let dy = clientY - cy;
+          const d = Math.hypot(dx, dy);
+          if (d > maxR) {
+            dx = (dx / d) * maxR;
+            dy = (dy / d) * maxR;
+          }
+          joyKnob.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+          state.joyX = dx / maxR;
+          state.joyY = dy / maxR;
+        }
+        joyBase.addEventListener('pointerdown', e => {
+          e.preventDefault();
+          joyActive = true;
+          updateJoy(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointermove', e => {
+          if (joyActive) updateJoy(e.clientX, e.clientY);
+        });
+        window.addEventListener('pointerup', () => {
+          if (!joyActive) return;
+          joyActive = false;
+          state.joyX = 0;
+          state.joyY = 0;
+          joyKnob.style.transform = 'translate(0px, 0px)';
+        });
+
+        // Keyboard controls
+        let hornPressTime = 0;
+        window.addEventListener('keydown', e => {
+          if (state.gameOver) return;
+          const k = e.key.toLowerCase();
+          if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') controls.gas = true;
+          if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') controls.brake = true;
+          if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') controls.left = true;
+          if (k === 'd' || k === 'в' || e.key === 'ArrowRight') controls.right = true;
+          if ((k === 'e' || k === 'у') && !e.repeat) toggleDoors();
+          if ((k === 'l' || k === 'д') && !e.repeat) toggleLights();
+          if ((k === 'f' || k === 'а') && !e.repeat) flashHighBeams();
+          if ((k === 'z' || k === 'я') && !e.repeat) toggleHazard();
+          if ((k === 'p' || k === 'з') && !e.repeat) togglePoles();
+          if ((k === 'h' || k === 'р') && !e.repeat) {
+            hornPressTime = performance.now();
+            state.kolyaWaveTimer = 1.9;
+            audio.startHorn(310, 390);
+            triggerColleagueGreeting('посигналив');
+          }
+          if (k === '1') setCameraMode(0);
+          if (k === '2') setCameraMode(1);
+          if (k === '3') setCameraMode(2);
+          if (k === '4') setCameraMode(3);
+        });
+
+        window.addEventListener('keyup', e => {
+          const k = e.key.toLowerCase();
+          if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') controls.gas = false;
+          if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') controls.brake = false;
+          if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') controls.left = false;
+          if (k === 'd' || k === 'в' || e.key === 'ArrowRight') controls.right = false;
+          if (k === 'h' || k === 'р') {
+            audio.stopHorn();
+            if (performance.now() - hornPressTime < 220) {
+              audio.playDoubleHorn(330);
+            }
+          }
+        });
+
+        // =========================================================================
+        // 12. MAIN 60 FPS SIMULATION LOOP
+        // =========================================================================
+        let lastTime = performance.now();
+        let dashTick = 0;
+
+        function updateSimulation(dt, now) {
+          if (toastTimer > 0) {
+            toastTimer -= dt;
+            if (toastTimer <= 0) {
+              document.getElementById('toast-box').classList.add('hidden');
+            }
+          }
+
+          if (state.collisionCooldown > 0) state.collisionCooldown -= dt;
+
+          // Driving Physics (Smooth progressive throttle, clean stop-hold, self-aligning steering)
+          const canDrive = state.started && !state.gameOver && state.camMode !== 3;
+          const maxForwardSpeed = 15.5; // ~56 km/h
+          if (canDrive) {
+            if (controls.gas && !state.doorsOpen && state.polesRaised) {
+              state.brakeStopHold = 0;
+              const accelRate = state.speed < 2.5 ? 3.2 : 4.2;
+              state.speed += accelRate * dt;
+            } else if (controls.brake) {
+              if (state.speed > 0.08) {
+                state.speed = Math.max(0, state.speed - 12.5 * dt);
+                state.brakeStopHold = 0;
+              } else {
+                state.brakeStopHold += dt;
+                if (state.brakeStopHold > 0.55) {
+                  state.speed -= 2.6 * dt;
+                } else {
+                  state.speed = 0;
+                }
+              }
+            } else {
+              state.brakeStopHold = 0;
+              state.speed *= Math.pow(0.48, dt);
+              if (Math.abs(state.speed) < 0.04) state.speed = 0;
+            }
+
+            if (state.doorsOpen && state.speed > 0) {
+              state.speed = Math.max(0, state.speed - 14 * dt);
+            }
+            if (!state.polesRaised && state.speed > 2.2) {
+              state.speed -= 3.5 * dt;
+            }
+            state.speed = Math.max(-3.8, Math.min(maxForwardSpeed, state.speed));
+
+            const steerDir = (controls.left ? 1 : 0) - (controls.right ? 1 : 0);
+            if (steerDir !== 0) {
+              state.steer += (steerDir * 0.24 - state.steer) * Math.min(1, dt * 3.4);
+            } else {
+              state.steer *= Math.pow(0.06, dt);
+              if (Math.abs(state.steer) < 0.002) state.steer = 0;
+            }
+
+            if (Math.abs(state.speed) > 0.08) {
+              const turnFactor = (state.speed / 6.6) * Math.tan(state.steer);
+              state.heading += turnFactor * dt;
+              if (steerDir === 0) {
+                const alignStrength = Math.min(1.4, Math.abs(state.speed) * 0.14);
+                state.heading *= Math.pow(0.28, dt * alignStrength);
+                if (Math.abs(state.heading) < 0.002) state.heading = 0;
+              }
+              state.heading = Math.max(-0.42, Math.min(0.42, state.heading));
+            }
+          } else if (state.camMode === 3) {
+            // Walking on street
+            state.speed = 0;
+            const moveForward = -state.joyY + (controls.gas ? 1 : 0) - (controls.brake ? 1 : 0);
+            const moveStrafe = state.joyX + (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+            const walkSpd = 4.2;
+            state.walkerPos.x += (-Math.sin(state.walkerYaw) * moveForward - Math.cos(state.walkerYaw) * moveStrafe) * walkSpd * dt;
+            state.walkerPos.z += (Math.cos(state.walkerYaw) * moveForward - Math.sin(state.walkerYaw) * moveStrafe) * walkSpd * dt;
+            state.walkerPos.x = Math.max(-12.0, Math.min(12.0, state.walkerPos.x));
+          }
+
+          trolley.position.x += -Math.sin(state.heading) * state.speed * dt;
+          trolley.position.z += Math.cos(state.heading) * state.speed * dt;
+          trolley.position.x = Math.max(-5.65, Math.min(5.65, trolley.position.x));
+          trolley.rotation.y = state.heading;
+          trolley.updateMatrixWorld();
+
+          audio.updateMotor(Math.abs(state.speed), controls.gas && state.polesRaised);
+
+          // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
+          const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
+          if (state.polesRaised && lateralOffsetFromRightWire > 3.1 && Math.abs(state.speed) > 2.5) {
+            state.polesRaised = false;
+            audio.playRelayClick();
+            showToast('⚡ Штанги зіскочили з проводів через різкий маневр! Натисніть ⚡', true);
+          }
+
+          const headLocal = new THREE.Vector3(0, ROOF_Y + 0.34, -0.95);
+          const headWorld = headLocal.clone().applyMatrix4(trolley.matrixWorld);
+          const wireYAtHead = WIRE_H + getWireSag(headWorld.z);
+
+          let showArcSpark = false;
+          polePivots.forEach((piv, idx) => {
+            const laneOffset = idx === 0 ? -WIRE_SEP / 2 : WIRE_SEP / 2;
+            const targetWorldX = -3.5 + laneOffset;
+            const dx = targetWorldX - (headWorld.x + laneOffset);
+            const raisedPitch = -Math.asin(Math.min(0.85, Math.max(0.1, (wireYAtHead - headWorld.y) / POLE_LEN)));
+            const loweredPitch = -0.02;
+            piv.rotation.x = loweredPitch + (raisedPitch - loweredPitch) * state.poleRaiseAmt;
+            piv.rotation.y = state.poleRaiseAmt * (-state.heading + Math.atan2(dx, POLE_LEN * 0.85));
+
+            const shoeWorld = new THREE.Vector3();
+            poleShoeMeshes[idx].getWorldPosition(shoeWorld);
+            const shoeLocalInBus = trolley.worldToLocal(shoeWorld.clone());
+            const rPts = [shoeLocalInBus, retrieverPos[idx]];
+            retrieverRopes[idx].geometry.setFromPoints(rPts);
+
+            if (state.polesRaised && Math.abs(state.speed) > 2.0 && Math.random() < 0.04) {
+              sparkMesh.position.copy(shoeWorld);
+              showArcSpark = true;
+            }
+          });
+          sparkMesh.visible = showArcSpark;
+
+          // Oncoming Lane ПДР Check (Centerline is x = 0; player lane is x < 0)
+          if (!state.gameOver && state.started) {
+            if (trolley.position.x > 0.65) {
+              state.oncomingTimer += dt;
+              if (state.oncomingTimer > 0.55 && !state.oncomingWarned) {
+                state.oncomingWarned = true;
+                showToast('⚠️ ПОПЕРЕДЖЕННЯ ПДР: Виїзд на зустрічну смугу! Поверніться вправо!', true);
+              }
+              if (state.oncomingTimer > 2.35) {
+                state.oncomingTimer = 0;
+                state.oncomingWarned = false;
+                issueFine('Виїзд на смугу зустрічного руху (ч. 2 ст. 122 КУпАП)', 680, 1, true, false);
+              }
+            } else {
+              state.oncomingTimer = Math.max(0, state.oncomingTimer - dt * 2);
+              if (state.oncomingTimer === 0) state.oncomingWarned = false;
+            }
+          }
+
+          // Traffic Lights & Red-Light Enforcement
+          intersections.forEach(inter => {
+            const cycle = ((now * 0.001) + inter.phaseOffset) % 22;
+            if (cycle < 11) {
+              inter.lightState = 'green';
+              inter.redMat.color.setHex(0x450a0a);
+              inter.yelMat.color.setHex(0x451a03);
+              inter.grnMat.color.setHex(0x22c55e);
+              inter.finedThisCycle = false;
+            } else if (cycle < 13.5) {
+              inter.lightState = 'yellow';
+              inter.redMat.color.setHex(0x450a0a);
+              inter.yelMat.color.setHex(0xfacc15);
+              inter.grnMat.color.setHex(0x052e16);
+            } else {
+              inter.lightState = 'red';
+              inter.redMat.color.setHex(0xef4444);
+              inter.yelMat.color.setHex(0x451a03);
+              inter.grnMat.color.setHex(0x052e16);
+            }
+
+            const busFrontZ = trolley.position.z + fZ;
+            if (!state.gameOver && state.started && !inter.finedThisCycle) {
+              if (busFrontZ > inter.stopLineZ + 0.6 && busFrontZ < inter.z + 3.5 && state.speed > 1.8) {
+                if (inter.lightState === 'red') {
+                  inter.finedThisCycle = true;
+                  issueFine('Проїзд на заборонний червоний сигнал світлофора', 510, 1, true, false);
+                } else if (inter.lightState === 'yellow') {
+                  inter.finedThisCycle = true;
+                  showToast('⚠️ ПОПЕРЕДЖЕННЯ ПДР: Проїзд перехрестя на жовтий сигнал!', true);
+                }
+              }
+            }
+          });
+
+          // Crosswalk Pedestrians & Collision Detection
+          pedestrians.forEach(ped => {
+            if (ped.hitCooldown > 0) ped.hitCooldown -= dt;
+            const inter = intersections.find(it => Math.abs(it.z - ped.z) < 2);
+            const canCross = inter && inter.lightState === 'red';
+            if (canCross || ped.crossing) {
+              ped.crossing = true;
+              ped.x += ped.dir * 1.45 * dt;
+              ped.mesh.rotation.y = ped.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+              const swing = Math.sin(now * 0.01) * 0.45;
+              ped.mesh.userData.legL.rotation.x = swing;
+              ped.mesh.userData.legR.rotation.x = -swing;
+              if (ped.x > 7.8) {
+                ped.x = 7.8;
+                ped.dir = -1;
+                ped.crossing = false;
+              } else if (ped.x < -7.8) {
+                ped.x = -7.8;
+                ped.dir = 1;
+                ped.crossing = false;
+              }
+            } else {
+              ped.mesh.userData.legL.rotation.x = 0;
+              ped.mesh.userData.legR.rotation.x = 0;
+            }
+            ped.mesh.position.x = ped.x;
+
+            // Check pedestrian collision
+            if (!state.gameOver && state.started && ped.hitCooldown <= 0 && Math.abs(state.speed) > 1.2) {
+              const dx = Math.abs(ped.x - trolley.position.x);
+              const dz = Math.abs(ped.z - trolley.position.z);
+              if (dx < 1.55 && dz < fZ + 0.35) {
+                ped.hitCooldown = 5.0;
+                issueFine('Наїзд на пішохода на пішохідному переході', 3400, 5, true, true);
+              }
+            }
+          });
+
+          // Live Traffic Update & Collision Check
+          trafficVehicles.forEach((v, idx) => {
+            let targetSpd = v.baseSpeed;
+
+            // Stop for red lights near intersections
+            const aheadInter = intersections.find(it => {
+              const d = v.isOncoming ? (v.mesh.position.z - it.z) : (it.stopLineZ - v.mesh.position.z);
+              return d > 1.5 && d < 18 && it.lightState !== 'green';
+            });
+            if (aheadInter) targetSpd = 0;
+
+            // Keep safe distance from player if in same lane ahead
+            if (!v.isOncoming) {
+              const distToPlayer = trolley.position.z - v.mesh.position.z;
+              if (distToPlayer > 0 && distToPlayer < 22) targetSpd = 0;
+            }
+
+            // Keep distance from other vehicles in same lane
+            for (let j = 0; j < trafficVehicles.length; j++) {
+              if (idx === j) continue;
+              const other = trafficVehicles[j];
+              if (other.isOncoming !== v.isOncoming) continue;
+              const gap = v.isOncoming
+                ? (v.mesh.position.z - other.mesh.position.z)
+                : (other.mesh.position.z - v.mesh.position.z);
+              if (gap > 0 && gap < v.halfLen + other.halfLen + 7) {
+                targetSpd = Math.min(targetSpd, other.speed * 0.85);
+              }
+            }
+
+            v.speed += (targetSpd - v.speed) * Math.min(1, dt * 4.5);
+            v.brakeMat.color.setHex(v.speed < v.baseSpeed * 0.5 ? 0xef4444 : 0x7f1d1d);
+
+            if (v.isOncoming) {
+              v.mesh.position.z -= v.speed * dt;
+              if (v.mesh.position.z < trolley.position.z - 65) {
+                v.mesh.position.z = trolley.position.z + 240 + Math.random() * 120;
+                v.greeted = false;
+              }
+            } else {
+              v.mesh.position.z += v.speed * dt;
+              if (v.mesh.position.z > trolley.position.z + 260) {
+                v.mesh.position.z = trolley.position.z - 55;
+              } else if (v.mesh.position.z < trolley.position.z - 85) {
+                v.mesh.position.z = trolley.position.z + 220;
+              }
+            }
+
+            const wSpin = (v.speed * dt) / 0.42;
+            v.wheels.forEach(w => { w.rotation.x += wSpin; });
+
+            // Colleague driver waving & headlight flash animation
+            if (v.waveTimer > 0 && v.colleagueDriver) {
+              v.waveTimer -= dt;
+              const arm = v.colleagueDriver.userData.lArmPiv;
+              if (arm) {
+                arm.rotation.x = -2.4;
+                arm.rotation.z = -0.3 + Math.sin(now * 0.02) * 0.35;
+              }
+            } else if (v.colleagueDriver) {
+              const arm = v.colleagueDriver.userData.lArmPiv;
+              if (arm) {
+                arm.rotation.x = -1.1;
+                arm.rotation.z = -0.12;
+              }
+            }
+
+            if (v.flashTimer > 0) {
+              v.flashTimer -= dt;
+              const bright = Math.floor(v.flashTimer * 16) % 2 === 0;
+              v.hlMat.color.setHex(bright ? 0xffffff : 0xfef08a);
+            } else {
+              v.hlMat.color.setHex(0xfef08a);
+            }
+
+            // Vehicle collision detection
+            if (!state.gameOver && state.started && state.collisionCooldown <= 0) {
+              const dx = Math.abs(v.mesh.position.x - trolley.position.x);
+              const dz = Math.abs(v.mesh.position.z - trolley.position.z);
+              if (dx < 2.15 && dz < fZ + v.halfLen - 0.35) {
+                state.collisionCooldown = 3.5;
+                state.speed = 0;
+                issueFine('Зіткнення (ДТП) із міським транспортом', 1700, 2, true, false);
+              }
+            }
+          });
+
+          // Bus Stops: Sequential Alighting First, Then Boarding
+          stopObjects.forEach(st => {
+            const distZ = Math.abs(st.z - trolley.position.z);
+            const atStop = distZ < 9.5 && trolley.position.x < -2.2 && Math.abs(state.speed) < 0.6;
+            st.zoneMat.color.setHex(atStop ? 0x34d399 : 0x10b981);
+
+            if (atStop && state.doorsOpen && state.doorOpenAmt > 0.72 && !st.completed) {
+              if (!st.alightingSpawned) {
+                st.alightingSpawned = true;
+                const seatedList = activePassengers.filter(p => p.state === 'seated');
+                const toExit = seatedList.slice(0, Math.min(2, seatedList.length));
+                toExit.forEach((pax, i) => {
+                  if (pax.slot) pax.slot.occupiedBy = null;
+                  pax.state = 'alighting_aisle';
+                  pax.doorZ = doorCentersZ[i === 0 ? 1 : 2];
+                });
+              }
+
+              const anyStillAlighting = activePassengers.some(p => p.state === 'alighting_aisle' || p.state === 'alighting_out');
+              if (!anyStillAlighting && !st.boardingReleased) {
+                st.releaseTimer += dt;
+                if (st.releaseTimer > 0.25) {
+                  st.boardingReleased = true;
+                  st.waiters.forEach((w, idx) => {
+                    const freeSlot = seatSlots.find(s => !s.occupiedBy);
+                    if (!freeSlot) return;
+                    scene.remove(w.mesh);
+                    const localStart = trolley.worldToLocal(new THREE.Vector3(w.worldX, FLOOR_Y - 0.14, w.worldZ));
+                    w.mesh.position.copy(localStart);
+                    trolley.add(w.mesh);
+
+                    const paxObj = {
+                      mesh: w.mesh,
+                      state: 'boarding_door',
+                      slot: freeSlot,
+                      doorZ: doorCentersZ[idx % 2],
+                      walkPhase: idx
+                    };
+                    freeSlot.occupiedBy = paxObj;
+                    activePassengers.push(paxObj);
+                  });
+                  st.waiters.length = 0;
+                }
+              }
+
+              const anyStillBoarding = activePassengers.some(p => p.state === 'boarding_door' || p.state === 'boarding_aisle');
+              if (st.alightingSpawned && st.boardingReleased && !anyStillAlighting && !anyStillBoarding) {
+                st.completed = true;
+                showToast('✅ Усі пасажири зайшли на «' + st.name + '» — зачиняйте двері!', false);
+              }
+            }
+          });
+
+          // Animate Active Passengers Inside & Outside Trolleybus
+          for (let i = activePassengers.length - 1; i >= 0; i--) {
+            const p = activePassengers[i];
+            p.walkPhase += dt * 11;
+            const swing = Math.sin(p.walkPhase) * 0.42;
+
+            if (p.state === 'alighting_aisle') {
+              p.mesh.userData.legL.rotation.x = swing;
+              p.mesh.userData.legR.rotation.x = -swing;
+              p.mesh.position.x += (0 - p.mesh.position.x) * Math.min(1, dt * 6);
+              const dz = p.doorZ - p.mesh.position.z;
+              if (Math.abs(dz) > 0.12) {
+                p.mesh.position.z += Math.sign(dz) * 2.2 * dt;
+                p.mesh.rotation.y = dz > 0 ? 0 : Math.PI;
+              } else {
+                p.state = 'alighting_out';
+              }
+            } else if (p.state === 'alighting_out') {
+              p.mesh.userData.legL.rotation.x = swing;
+              p.mesh.userData.legR.rotation.x = -swing;
+              p.mesh.rotation.y = -Math.PI / 2;
+              p.mesh.position.x -= 2.4 * dt;
+              if (p.mesh.position.x < -3.2) {
+                trolley.remove(p.mesh);
+                activePassengers.splice(i, 1);
+              }
+            } else if (p.state === 'boarding_door') {
+              p.mesh.userData.legL.rotation.x = swing;
+              p.mesh.userData.legR.rotation.x = -swing;
+              p.mesh.rotation.y = Math.PI / 2;
+              p.mesh.position.z += (p.doorZ - p.mesh.position.z) * Math.min(1, dt * 6);
+              p.mesh.position.x += 2.3 * dt;
+              if (p.mesh.position.x >= -0.1) {
+                p.mesh.position.x = 0;
+                p.state = 'boarding_aisle';
+                state.cash += 12;
+                audio.playCoin();
+              }
+            } else if (p.state === 'boarding_aisle') {
+              p.mesh.userData.legL.rotation.x = swing;
+              p.mesh.userData.legR.rotation.x = -swing;
+              const dz = p.slot.z - p.mesh.position.z;
+              if (Math.abs(dz) > 0.14) {
+                p.mesh.position.z += Math.sign(dz) * 2.2 * dt;
+                p.mesh.rotation.y = dz > 0 ? 0 : Math.PI;
+              } else {
+                p.mesh.position.set(p.slot.x, FLOOR_Y - 0.14, p.slot.z);
+                p.mesh.rotation.y = 0;
+                p.mesh.userData.legL.rotation.x = 0;
+                p.mesh.userData.legR.rotation.x = 0;
+                p.state = 'seated';
+              }
+            }
+          }
+
+          // Steering, Driver Kolya Wave, Wipers & Wheels
+          steerFL.rotation.y = state.steer;
+          steerFR.rotation.y = state.steer;
+          steerWheel.rotation.z = -state.steer * 5.2;
+          if (driverKolya.userData.headGroup) {
+            driverKolya.userData.headGroup.rotation.y = state.steer * 0.45;
+          }
+          if (state.kolyaWaveTimer > 0) {
+            state.kolyaWaveTimer -= dt;
+            const kLeftArm = driverKolya.userData.lArmPiv;
+            if (kLeftArm) {
+              kLeftArm.rotation.x = -2.35;
+              kLeftArm.rotation.z = -0.35 + Math.sin(now * 0.018) * 0.35;
+            }
+          } else {
+            const kLeftArm = driverKolya.userData.lArmPiv;
+            if (kLeftArm) {
+              kLeftArm.rotation.x = -1.12;
+              kLeftArm.rotation.z = -0.14;
+            }
+          }
+
+          if (state.weatherMode === 3) {
+            const wAngle = Math.sin(now * 0.006) * 0.48;
+            wipers.forEach(wp => { wp.rotation.z = wAngle; });
+          } else {
+            wipers.forEach(wp => { wp.rotation.z = 0.06; });
+          }
+
+          const wRot = (state.speed * dt) / 0.52;
+          wheelMeshes.forEach(w => { w.rotation.x += wRot; });
+
+          // Headlight Flash & Hazard Blinkers
+          if (state.flashTimer > 0) {
+            state.flashTimer -= dt;
+            const flashOn = Math.floor(state.flashTimer * 18) % 2 === 0;
+            headLightMat.color.setHex(flashOn ? 0xffffff : 0xfef08a);
+            headBeamGroup.visible = flashOn || state.lightsOn;
+          } else {
+            headLightMat.color.setHex(state.lightsOn ? 0xffffff : 0xfef08a);
+            headBeamGroup.visible = state.lightsOn;
+          }
+
+          const blinkPhase = Math.floor(now / 380) % 2 === 0;
+          const leftTurnActive = (state.hazardOn || controls.left) && blinkPhase;
+          const rightTurnActive = (state.hazardOn || controls.right) && blinkPhase;
+          turnFL.material.color.setHex(leftTurnActive ? 0xfbbf24 : 0x78350f);
+          turnFR.material.color.setHex(rightTurnActive ? 0xfbbf24 : 0x78350f);
+          brakeLightMat.color.setHex(controls.brake || state.speed < 0.2 ? 0xef4444 : 0x991b1b);
+
+          // Snow precipitation animation
+          if (precipPoints.visible) {
+            const posArr = precipPoints.geometry.attributes.position.array;
+            for (let i = 0; i < snowCount; i++) {
+              posArr[i * 3 + 1] -= 4.2 * dt;
+              if (posArr[i * 3 + 1] < 0.2) {
+                posArr[i * 3 + 1] = 22;
+                posArr[i * 3] = trolley.position.x + (Math.random() - 0.5) * 50;
+                posArr[i * 3 + 2] = trolley.position.z + (Math.random() - 0.5) * 65;
+              }
+            }
+            precipPoints.geometry.attributes.position.needsUpdate = true;
+          }
+
+          // Camera Positioning (0 Cabin, 1 Salon, 2 Outside, 3 Street Walk)
+          if (!state.started) {
+            driverKolya.visible = true;
+            const angle = now * 0.00035;
+            camera.position.set(
+              trolley.position.x + Math.sin(angle) * 9.5,
+              4.2,
+              trolley.position.z + Math.cos(angle) * 11.5
+            );
+            camera.lookAt(trolley.position.x, 1.8, trolley.position.z);
+          } else if (state.camMode === 0) {
+            driverKolya.visible = false;
+            // Eye point is just behind the windscreen; the bus nose is +Z.
+            const eyeLocal = new THREE.Vector3(0.52, FLOOR_Y + 1.58, 4.78);
+            camera.position.copy(eyeLocal.applyMatrix4(trolley.matrixWorld));
+            camera.quaternion.setFromEuler(new THREE.Euler(
+              state.lookPitch,
+              state.heading + state.lookYaw + Math.PI,
+              0,
+              'YXZ'
+            ));
+          } else if (state.camMode === 1) {
+            driverKolya.visible = true;
+            // Passenger viewpoint: behind the driver's partition, looking through
+            // the front windscreen while retaining a little of the driver's cab.
+            const salonLocal = new THREE.Vector3(-0.18, FLOOR_Y + 1.52, 1.35);
+            camera.position.copy(salonLocal.applyMatrix4(trolley.matrixWorld));
+            camera.quaternion.setFromEuler(new THREE.Euler(
+              state.lookPitch - 0.025,
+              state.heading + state.lookYaw + Math.PI,
+              0,
+              'YXZ'
+            ));
+          } else if (state.camMode === 2) {
+            driverKolya.visible = true;
+            const yaw = state.heading + state.lookYaw;
+            const dist = 12.2;
+            camera.position.set(
+              trolley.position.x + Math.sin(yaw) * dist,
+              4.65 - state.lookPitch * 4.0,
+              trolley.position.z - Math.cos(yaw) * dist
+            );
+            camera.lookAt(trolley.position.x, 2.05, trolley.position.z + 2.0);
+          } else {
+            driverKolya.visible = false;
+            camera.position.copy(state.walkerPos);
+            camera.quaternion.setFromEuler(new THREE.Euler(state.lookPitch, state.walkerYaw, 0, 'YXZ'));
+          }
+
+          // Update Top/Bottom HUD & Dashboard Canvas
+          const speedKmh = Math.abs(state.speed) * 3.6;
+          document.getElementById('hud-speed').textContent = String(Math.round(speedKmh));
+          const voltEl = document.getElementById('hud-volt');
+          voltEl.textContent = state.polesRaised ? '600 V' : '0 V';
+          voltEl.className = state.polesRaised
+            ? 'text-xs font-extrabold text-emerald-400 tabular-nums'
+            : 'text-xs font-extrabold text-red-400 tabular-nums';
+
+          const seatedCount = activePassengers.filter(p => p.state === 'seated').length;
+          document.getElementById('hud-pax').textContent = seatedCount + '/14';
+          document.getElementById('hud-cash').textContent = state.cash + ' ₴';
+          document.getElementById('hud-points').textContent = state.points + '/5';
+
+          const nextStop = stopObjects.find(st => !st.completed && st.z >= trolley.position.z - 12) || stopObjects[stopObjects.length - 1];
+          if (nextStop) {
+            const dMeters = Math.max(0, Math.round(nextStop.z - trolley.position.z));
+            document.getElementById('hud-stop-label').textContent = 'Зупинка: ' + nextStop.name + ' (' + dMeters + ' м)';
+          }
+
+          dashTick += dt;
+          if (dashTick > 0.14) {
+            dashTick = 0;
+            dashCanvasObj.draw(speedKmh, state.polesRaised ? 600 : 0, 8.0, state.doorsOpen, state.hazardOn);
+          }
+        }
+
+        function animate(now) {
+          requestAnimationFrame(animate);
+          try {
+            const dt = Math.min(0.033, Math.max(0.001, (now - lastTime) / 1000));
+            lastTime = now;
+            updateSimulation(dt, now);
+            renderer.render(scene, camera);
+          } catch (err) {
+            console.error('Frame render error:', err);
+          }
+        }
+
+        buildStopsForRoute(7);
+        seedInitialPassengers();
+        requestAnimationFrame(animate);
+
+        if (window.__pendingLaunch) {
+          launchGame();
+        }
+      } catch (initErr) {
+        console.error('3D World init error:', initErr);
+        const badge = document.getElementById('engine-status-badge');
+        if (badge) badge.textContent = '⚠️ Помилка запуску графіки: ' + initErr.message;
+      }
+    }
+  </script>
+</body>
+</html>
