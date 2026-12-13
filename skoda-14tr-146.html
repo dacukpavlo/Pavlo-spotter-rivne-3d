@@ -2162,6 +2162,9 @@
             btn.className = state.reverseGear
               ? 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-400 border-2 border-amber-200 text-slate-950 flex flex-col items-center justify-center shadow-lg'
               : 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
+            btn.innerHTML = state.reverseGear
+              ? '<span class="text-base font-black">R</span><span class="text-[10px] font-bold">ЗАДНІЙ ХІД</span>'
+              : '<span class="text-base font-black">D</span><span class="text-[10px] font-bold">ПЕРЕДНІЙ ХІД</span>';
           }
           showToast(state.reverseGear ? '↩️ Задній хід увімкнено — натисніть ГАЗ' : '➡️ Передній хід увімкнено', false);
         }
@@ -2326,7 +2329,10 @@
           state.poleRaiseAmt = 1.0;
           state.reverseGear = false;
           const reverseBtn = document.getElementById('btn-reverse');
-          if (reverseBtn) reverseBtn.className = 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
+          if (reverseBtn) {
+            reverseBtn.className = 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
+            reverseBtn.innerHTML = '<span class="text-base font-black">D</span><span class="text-[10px] font-bold">ПЕРЕДНІЙ ХІД</span>';
+          }
           state.oncomingTimer = 0;
           state.oncomingWarned = false;
           policeGroup.visible = false;
