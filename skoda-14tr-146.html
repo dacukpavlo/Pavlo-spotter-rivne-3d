@@ -1650,8 +1650,19 @@
         const pedestrians = [];
 
         [150, 350, 560, 780, 1020, 1260].forEach((iz, idx) => {
-          // A real cross-street surface makes each junction read as an intersection,
-          // rather than a zebra crossing painted onto one endless straight road.
+          // Cross-street surface and a matching pair of branch contact wires.
+          // The pair lets the trolley poles remain supported when the bus turns
+          // onto the perpendicular street at low speed.
+          const branchWireMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+          [-WIRE_SEP / 2, WIRE_SEP / 2].forEach(offset => {
+            const branchWire = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.022, 0.022, 68, 6),
+              branchWireMat
+            );
+            branchWire.rotation.z = Math.PI / 2;
+            branchWire.position.set(0, WIRE_H, iz + offset);
+            scene.add(branchWire);
+          });
           const crossRoad = new THREE.Mesh(
             new THREE.PlaneGeometry(76, 12),
             new THREE.MeshLambertMaterial({ map: makeRoadTex() })
@@ -2623,21 +2634,27 @@
             if (Math.abs(state.speed) > 0.08) {
               const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
               // A long trolleybus has a modest steering lock; reduce it as speed rises.
-              const maxWheelAngle = 0.060 - speedRatio * 0.032;
+              const nearJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 8.5);
+              const maxWheelAngle = nearJunction
+                ? 0.44 - speedRatio * 0.20
+                : 0.060 - speedRatio * 0.032;
               const wheelAngle = state.steer * maxWheelAngle;
-              const yawRate = (state.speed / 7.4) * Math.tan(wheelAngle);
+              const yawRate = (state.speed / (nearJunction ? 6.8 : 7.4)) * Math.tan(wheelAngle);
               state.heading += yawRate * dt;
             }
 
             // Gentle lane-keeping when the driver releases the steering control.
             // This avoids the bus drifting into the road edge while never snapping
             // its heading or position back in one frame.
-            if (steerDir === 0 && Math.abs(state.speed) > 0.5) {
+            const insideJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 8.5);
+            if (steerDir === 0 && Math.abs(state.speed) > 0.5 && !insideJunction && Math.abs(state.heading) < 0.32) {
               const laneError = trolley.position.x - (-3.5);
               const correction = -state.heading * 0.82 - laneError * 0.045;
               state.heading += correction * dt;
             }
-            state.heading = Math.max(-0.30, Math.min(0.30, state.heading));
+            // Allow a full quarter-turn only inside a real cross-street junction.
+            const headingLimit = insideJunction ? 1.58 : 0.30;
+            state.heading = Math.max(-headingLimit, Math.min(headingLimit, state.heading));
           } else if (state.camMode === 3) {
             // Walking on street
             state.speed = 0;
@@ -2653,7 +2670,12 @@
           trolley.position.z += Math.cos(state.heading) * state.speed * dt;
           // Soft road-edge limit: ease the vehicle away from the curb instead of
           // clamping its position abruptly, which used to feel like a collision.
-          const roadMinX = -5.45, roadMaxX = -1.55;
+          const atCrossStreet = intersections.some(it =>
+            Math.abs(it.z - trolley.position.z) < 7.2 &&
+            Math.abs(state.heading) > 0.22
+          );
+          const roadMinX = atCrossStreet ? -34.0 : -5.45;
+          const roadMaxX = atCrossStreet ? 34.0 : -1.55;
           trolley.position.x = Math.max(roadMinX, Math.min(roadMaxX, nextX));
           trolley.rotation.y = state.heading;
           trolley.updateMatrixWorld();
@@ -2677,13 +2699,20 @@
           let showArcSpark = false;
           polePivots.forEach((piv, idx) => {
             const laneOffset = idx === 0 ? -WIRE_SEP / 2 : WIRE_SEP / 2;
-            const targetWorldX = -3.5 + laneOffset;
+            const onBranchWire = intersections.some(it =>
+              Math.abs(it.z - headWorld.z) < 8.0 && Math.abs(state.heading) > 0.62
+            );
+            const targetWorldX = onBranchWire
+              ? headWorld.x + Math.sin(state.heading) * POLE_LEN * 0.92
+              : -3.5 + laneOffset;
             const dx = targetWorldX - (headWorld.x + laneOffset);
             const raisedPitch = -Math.asin(Math.min(0.85, Math.max(0.1, (wireYAtHead - headWorld.y) / POLE_LEN)));
             const loweredPitch = -0.02;
             piv.rotation.x = loweredPitch + (raisedPitch - loweredPitch) * state.poleRaiseAmt;
-            // Smoothly keep each pole shoe aligned with its own contact wire.
-            const targetPoleYaw = -state.heading + Math.atan2(dx, POLE_LEN * 0.92);
+            // The pole head swings from the north-south wire pair to the branch pair.
+            const targetPoleYaw = onBranchWire
+              ? -state.heading
+              : -state.heading + Math.atan2(dx, POLE_LEN * 0.92);
             const poleYaw = state.poleRaiseAmt * targetPoleYaw;
             piv.rotation.y += (poleYaw - piv.rotation.y) * Math.min(1, dt * 5.5);
 
