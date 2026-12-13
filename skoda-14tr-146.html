@@ -1936,6 +1936,9 @@
           steer: 0,
           heading: 0,
           cash: 200,
+          faresCollected: 0,
+          passengersBoarded: 0,
+          passengersAlighted: 0,
           points: 0,
           finesLog: [],
           doorsOpen: false,
@@ -1956,7 +1959,9 @@
           walkerPos: new THREE.Vector3(-6.2, 1.68, 10),
           walkerYaw: 0,
           joyX: 0,
-          joyY: 0
+          joyY: 0,
+          autoTurnSignal: 0,
+          autoTurnSignalTimer: 0
         };
 
         const controls = {
@@ -2265,6 +2270,11 @@
           state.steer = 0;
           state.heading = 0;
           state.cash = 200;
+          state.faresCollected = 0;
+          state.passengersBoarded = 0;
+          state.passengersAlighted = 0;
+          state.autoTurnSignal = 0;
+          state.autoTurnSignalTimer = 0;
           state.points = 0;
           state.finesLog = [];
           state.doorsOpen = false;
@@ -2598,8 +2608,14 @@
             // create negative heading; this keeps the model and its path aligned.
             const steerDir = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
             if (steerDir !== 0) {
+              state.autoTurnSignal = steerDir;
+              state.autoTurnSignalTimer = 2.4;
               state.steer += (steerDir - state.steer) * (1 - Math.exp(-dt * 2.6));
             } else {
+              if (state.autoTurnSignalTimer > 0) {
+                state.autoTurnSignalTimer -= dt;
+                if (state.autoTurnSignalTimer <= 0) state.autoTurnSignal = 0;
+              }
               state.steer *= Math.pow(0.10, dt);
               if (Math.abs(state.steer) < 0.003) state.steer = 0;
             }
@@ -2951,6 +2967,7 @@
               p.mesh.rotation.y = -Math.PI / 2;
               p.mesh.position.x -= 2.4 * dt;
               if (p.mesh.position.x < -3.2) {
+                state.passengersAlighted += 1;
                 trolley.remove(p.mesh);
                 activePassengers.splice(i, 1);
               }
@@ -2964,7 +2981,10 @@
                 p.mesh.position.x = 0;
                 p.state = 'boarding_aisle';
                 state.cash += 12;
+                state.faresCollected += 12;
+                state.passengersBoarded += 1;
                 audio.playCoin();
+                showToast('🎫 Оплату 12 ₴ прийнято • квиток видано', false);
               }
             } else if (p.state === 'boarding_aisle') {
               p.mesh.userData.legL.rotation.x = swing;
@@ -3028,8 +3048,8 @@
           }
 
           const blinkPhase = Math.floor(now / 380) % 2 === 0;
-          const leftTurnActive = (state.hazardOn || controls.left) && blinkPhase;
-          const rightTurnActive = (state.hazardOn || controls.right) && blinkPhase;
+          const leftTurnActive = (state.hazardOn || state.autoTurnSignal < 0) && blinkPhase;
+          const rightTurnActive = (state.hazardOn || state.autoTurnSignal > 0) && blinkPhase;
           turnFL.material.color.setHex(leftTurnActive ? 0xfbbf24 : 0x78350f);
           turnFR.material.color.setHex(rightTurnActive ? 0xfbbf24 : 0x78350f);
           brakeLightMat.color.setHex(controls.brake || state.speed < 0.2 ? 0xef4444 : 0x991b1b);
@@ -3108,7 +3128,7 @@
 
           const seatedCount = activePassengers.filter(p => p.state === 'seated').length;
           document.getElementById('hud-pax').textContent = seatedCount + '/14';
-          document.getElementById('hud-cash').textContent = state.cash + ' ₴';
+          document.getElementById('hud-cash').textContent = state.cash + ' ₴ · квитки ' + state.faresCollected + ' ₴';
           document.getElementById('hud-points').textContent = state.points + '/5';
 
           const nextStop = stopObjects.find(st => !st.completed && st.z >= trolley.position.z - 12) || stopObjects[stopObjects.length - 1];
