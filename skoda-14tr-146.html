@@ -3159,7 +3159,7 @@
             : 'text-xs font-extrabold text-red-400 tabular-nums';
 
           const seatedCount = activePassengers.filter(p => p.state === 'seated').length;
-          document.getElementById('hud-pax').textContent = seatedCount + '/14';
+          document.getElementById('hud-pax').textContent = seatedCount + '/14 · +' + state.passengersBoarded + ' / −' + state.passengersAlighted;
           document.getElementById('hud-cash').textContent = state.cash + ' ₴ · квитки ' + state.faresCollected + ' ₴';
           document.getElementById('hud-points').textContent = state.points + '/5';
 
