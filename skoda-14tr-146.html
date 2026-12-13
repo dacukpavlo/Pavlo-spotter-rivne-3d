@@ -2279,9 +2279,11 @@
 
         function cycleWireSwitch() {
           if (state.gameOver) return;
-          const nearest = intersections.find(it => Math.abs(it.z - trolley.position.z) < 42);
-          if (!nearest || Math.abs(trolley.position.x + 3.5) > 10 || state.branchMode) {
-            showToast('Під’їдьте до перехрестя, щоб перемкнути контактну стрілку', false);
+          const upcoming = intersections
+            .filter(it => it.z >= trolley.position.z - 8 && it.z - trolley.position.z < 70)
+            .sort((a, b) => (a.z - trolley.position.z) - (b.z - trolley.position.z))[0];
+          if (!upcoming || Math.abs(trolley.position.x + 3.5) > 10 || state.branchMode) {
+            showToast('Вибрати стрілку можна за 8–70 м ДО перехрестя', false);
             return;
           }
           if (Math.abs(state.speed) > 2.0) {
