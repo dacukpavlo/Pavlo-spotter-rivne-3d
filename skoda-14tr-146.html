@@ -2551,9 +2551,11 @@
             }
             state.speed = Math.max(-2.2, Math.min(maxForwardSpeed, state.speed));
 
-            const steerDir = (controls.left ? 1 : 0) - (controls.right ? 1 : 0);
+            // Positive heading rotates the bus toward +X. Left input must therefore
+            // create negative heading; this keeps the model and its path aligned.
+            const steerDir = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
             if (steerDir !== 0) {
-              state.steer += (steerDir - state.steer) * Math.min(1, dt * 1.9);
+              state.steer += (steerDir - state.steer) * (1 - Math.exp(-dt * 2.6));
             } else {
               state.steer *= Math.pow(0.10, dt);
               if (Math.abs(state.steer) < 0.003) state.steer = 0;
@@ -2562,9 +2564,9 @@
             if (Math.abs(state.speed) > 0.08) {
               const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
               // A long trolleybus has a modest steering lock; reduce it as speed rises.
-              const maxWheelAngle = 0.085 - speedRatio * 0.040;
+              const maxWheelAngle = 0.060 - speedRatio * 0.032;
               const wheelAngle = state.steer * maxWheelAngle;
-              const yawRate = (state.speed / 6.2) * Math.tan(wheelAngle);
+              const yawRate = (state.speed / 7.4) * Math.tan(wheelAngle);
               state.heading += yawRate * dt;
             }
 
@@ -2573,7 +2575,7 @@
             // its heading or position back in one frame.
             if (steerDir === 0 && Math.abs(state.speed) > 0.5) {
               const laneError = trolley.position.x - (-3.5);
-              const correction = -state.heading * 0.72 + laneError * 0.035;
+              const correction = -state.heading * 0.82 - laneError * 0.045;
               state.heading += correction * dt;
             }
             state.heading = Math.max(-0.30, Math.min(0.30, state.heading));
@@ -2588,7 +2590,7 @@
             state.walkerPos.x = Math.max(-12.0, Math.min(12.0, state.walkerPos.x));
           }
 
-          const nextX = trolley.position.x - Math.sin(state.heading) * state.speed * dt;
+          const nextX = trolley.position.x + Math.sin(state.heading) * state.speed * dt;
           trolley.position.z += Math.cos(state.heading) * state.speed * dt;
           // Soft road-edge limit: ease the vehicle away from the curb instead of
           // clamping its position abruptly, which used to feel like a collision.
@@ -2747,7 +2749,7 @@
               // Same-lane traffic must queue behind a stopped or slower trolleybus.
               // Keep a generous gap so AI vehicles cannot roll into the rear bumper.
               const distToPlayer = trolley.position.z - v.mesh.position.z;
-              const safeGap = 30 + v.halfLen;
+              const safeGap = 24 + v.halfLen;
               if (distToPlayer > 0 && distToPlayer < safeGap) {
                 targetSpd = Math.min(targetSpd, Math.max(0, state.speed - 0.8));
               }
@@ -2767,7 +2769,7 @@
             }
 
             const speedDelta = targetSpd - v.speed;
-            const vehicleRate = speedDelta < 0 ? 2.8 : 1.05;
+            const vehicleRate = speedDelta < 0 ? 3.6 : 1.25;
             v.speed += Math.sign(speedDelta) * Math.min(Math.abs(speedDelta), vehicleRate * dt);
             v.brakeMat.color.setHex(v.speed < v.baseSpeed * 0.72 ? 0xef4444 : 0x7f1d1d);
 
