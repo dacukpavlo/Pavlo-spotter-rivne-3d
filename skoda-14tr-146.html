@@ -148,8 +148,8 @@
 
       <div class="flex items-center gap-2 pointer-events-auto">
         <button id="btn-reverse" type="button" class="tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg">
-          <span class="text-xs sm:text-sm font-black text-white">ЗАДНІЙ</span>
-          <span class="text-[10px] font-bold text-amber-100">ХІД [R]</span>
+          <span class="text-base font-black text-white">D</span>
+          <span class="text-[10px] font-bold text-amber-100">ПЕРЕДНІЙ ХІД</span>
         </button>
         <button id="btn-brake" type="button" class="tap-btn w-20 h-16 sm:w-24 sm:h-20 rounded-2xl bg-red-600/90 border-2 border-red-400 flex flex-col items-center justify-center shadow-lg">
           <span class="text-xs sm:text-sm font-black text-white">ГАЛЬМО</span>
@@ -2263,6 +2263,42 @@
           showToast(state.reverseGear ? '↩️ Задній хід увімкнено — натисніть ГАЗ' : '➡️ Передній хід увімкнено', false);
         }
 
+        function updateWireSwitchButton() {
+          const btn = document.getElementById('btn-wire-switch');
+          if (!btn) return;
+          const labels = [
+            '↔ <span>Стрілка: прямо</span>',
+            '↰ <span>Стрілка: ліворуч</span>',
+            '↱ <span>Стрілка: праворуч</span>'
+          ];
+          btn.innerHTML = labels[state.wireSwitch === -1 ? 1 : state.wireSwitch === 1 ? 2 : 0];
+          btn.className = state.wireSwitch === 0
+            ? 'tap-btn px-2.5 py-1.5 rounded-xl bg-slate-800 border border-white/15 text-[10px] font-extrabold text-sky-200 flex items-center gap-1 shrink-0'
+            : 'tap-btn px-2.5 py-1.5 rounded-xl bg-blue-600/80 border border-blue-300 text-[10px] font-extrabold text-white flex items-center gap-1 shrink-0';
+        }
+
+        function cycleWireSwitch() {
+          if (state.gameOver) return;
+          const nearest = intersections.find(it => Math.abs(it.z - trolley.position.z) < 42);
+          if (!nearest || Math.abs(trolley.position.x + 3.5) > 10 || state.branchMode) {
+            showToast('Під’їдьте до перехрестя, щоб перемкнути контактну стрілку', false);
+            return;
+          }
+          if (Math.abs(state.speed) > 2.0) {
+            showToast('Для перемикання стрілки зупиніться або сповільніться до 7 км/год', false);
+            return;
+          }
+          state.wireSwitch = state.wireSwitch === 0 ? -1 : state.wireSwitch === -1 ? 1 : 0;
+          state.wireSwitchWarned = false;
+          updateWireSwitchButton();
+          const label = state.wireSwitch === -1
+            ? 'лівий поворот — вул. Академіка Грушевського'
+            : state.wireSwitch === 1
+              ? 'правий поворот — вул. Академіка Грушевського'
+              : 'рух прямо — вул. Київська';
+          showToast('⚡ Контактну стрілку переведено: ' + label, false);
+        }
+
         function togglePoles() {
           try { audio.init(); } catch (e) {}
           if (state.camMode === 3) {
@@ -2422,6 +2458,13 @@
           state.polesRaised = true;
           state.poleRaiseAmt = 1.0;
           state.reverseGear = false;
+          state.wireSwitch = 0;
+          state.wireSwitchWarned = false;
+          state.branchMode = false;
+          state.branchDirection = 0;
+          state.branchIntersectionZ = null;
+          state.branchHeading = 0;
+          updateWireSwitchButton();
           const reverseBtn = document.getElementById('btn-reverse');
           if (reverseBtn) {
             reverseBtn.className = 'tap-btn w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-amber-600/90 border-2 border-amber-400 flex flex-col items-center justify-center shadow-lg';
@@ -2521,6 +2564,7 @@
         document.getElementById('btn-lights').addEventListener('click', toggleLights);
         document.getElementById('btn-hazard').addEventListener('click', toggleHazard);
         document.getElementById('btn-poles').addEventListener('click', togglePoles);
+        document.getElementById('btn-wire-switch').addEventListener('click', cycleWireSwitch);
         document.getElementById('btn-reverse').addEventListener('click', toggleReverseGear);
         document.getElementById('btn-street-poles').addEventListener('click', togglePoles);
         document.getElementById('btn-board-cab').addEventListener('click', () => setCameraMode(0));
@@ -2700,7 +2744,7 @@
 
         function updateSimulation(dt, now) {
           // Consume short-tap assistance in the same frame loop as normal held input.
-          for (const keyName of ['gas', 'brake', 'reverse', 'left', 'right']) {
+          for (const keyName of ['gas', 'brake', 'left', 'right']) {
             if (tapAssist[keyName] > 0) {
               tapAssist[keyName] -= dt;
               controls[keyName] = true;
@@ -2764,8 +2808,36 @@
 
             // Positive heading rotates the bus toward +X. Left input must therefore
             // create negative heading; this keeps the model and its path aligned.
-            const steerDir = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
-            if (steerDir !== 0) {
+            let steerDir = (controls.right ? 1 : 0) - (controls.left ? 1 : 0);
+            const junctionForChoice = intersections.find(it =>
+              Math.abs(it.z - trolley.position.z) < 26 &&
+              Math.abs(trolley.position.x + 3.5) < 14
+            );
+
+            if (!state.branchMode && junctionForChoice && steerDir !== 0) {
+              if (state.wireSwitch === 0) {
+                steerDir = 0;
+                if (!state.wireSwitchWarned) {
+                  showToast('⚡ Спочатку виберіть контактну стрілку ↔: ліворуч або праворуч', false);
+                  state.wireSwitchWarned = true;
+                }
+              } else if (state.wireSwitch !== steerDir) {
+                steerDir = 0;
+                if (!state.wireSwitchWarned) {
+                  showToast('⚠️ Стрілка переведена в інший бік. Перемкніть її або кермуйте у вибраному напрямку', false);
+                  state.wireSwitchWarned = true;
+                }
+              } else {
+                state.wireSwitchWarned = false;
+              }
+            }
+
+            if (state.branchMode) {
+              state.heading += (state.branchHeading - state.heading) * Math.min(1, dt * 1.8);
+              state.steer = 0;
+              state.autoTurnSignal = state.branchDirection;
+              state.autoTurnSignalTimer = 0.8;
+            } else if (steerDir !== 0) {
               state.autoTurnSignal = steerDir;
               state.autoTurnSignalTimer = 2.4;
               state.steer += (steerDir - state.steer) * (1 - Math.exp(-dt * 2.6));
@@ -2781,26 +2853,47 @@
             if (Math.abs(state.speed) > 0.08) {
               const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
               // A long trolleybus has a modest steering lock; reduce it as speed rises.
-              const nearJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 13.0);
+              const nearJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 22.0);
               const maxWheelAngle = nearJunction
-                ? 0.44 - speedRatio * 0.20
+                ? 0.36 - speedRatio * 0.08
                 : 0.060 - speedRatio * 0.032;
               const wheelAngle = state.steer * maxWheelAngle;
-              const yawRate = (state.speed / (nearJunction ? 6.8 : 7.4)) * Math.tan(wheelAngle);
+              const yawRate = (state.speed / (nearJunction ? 6.4 : 7.4)) * Math.tan(wheelAngle);
               state.heading += yawRate * dt;
             }
 
             // Gentle lane-keeping when the driver releases the steering control.
             // This avoids the bus drifting into the road edge while never snapping
             // its heading or position back in one frame.
-            const insideJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 8.5);
-            if (steerDir === 0 && Math.abs(state.speed) > 0.5 && !insideJunction && Math.abs(state.heading) < 0.32) {
+            const insideJunction = intersections.some(it => Math.abs(it.z - trolley.position.z) < 22.0);
+            if (!state.branchMode && steerDir === 0 && Math.abs(state.speed) > 0.5 &&
+                !insideJunction && Math.abs(state.heading) < 0.32) {
               const laneError = trolley.position.x - (-3.5);
               const correction = -state.heading * 0.82 - laneError * 0.045;
               state.heading += correction * dt;
             }
-            // Allow a full quarter-turn only inside a real cross-street junction.
-            const headingLimit = insideJunction ? Math.PI : 0.30;
+
+            const turnIntersection = intersections.find(it =>
+              Math.abs(it.z - trolley.position.z) < 22.0 &&
+              Math.abs(trolley.position.x + 3.5) < 30.0
+            );
+            if (!state.branchMode && turnIntersection && state.wireSwitch !== 0 &&
+                Math.abs(state.heading) > 1.12 && Math.sign(state.heading) === state.wireSwitch) {
+              state.branchMode = true;
+              state.branchDirection = state.wireSwitch;
+              state.branchIntersectionZ = turnIntersection.z;
+              state.branchHeading = state.branchDirection * Math.PI / 2;
+              state.heading = state.branchHeading;
+              state.steer = 0;
+              state.autoTurnSignal = state.branchDirection;
+              state.autoTurnSignalTimer = 1.8;
+              state.wireSwitch = 0;
+              state.wireSwitchWarned = false;
+              updateWireSwitchButton();
+              showToast('✅ 90° поворот виконано — тролейбус на вул. Академіка Грушевського. Штанги перейшли на нову контактну пару', false);
+            }
+
+            const headingLimit = state.branchMode ? Math.PI / 2 + 0.04 : (insideJunction ? Math.PI / 2 + 0.06 : 0.30);
             state.heading = Math.max(-headingLimit, Math.min(headingLimit, state.heading));
           } else if (state.camMode === 3) {
             // Walking on street
@@ -2817,21 +2910,27 @@
           trolley.position.z += Math.cos(state.heading) * state.speed * dt;
           // Soft road-edge limit: ease the vehicle away from the curb instead of
           // clamping its position abruptly, which used to feel like a collision.
-          const atCrossStreet = intersections.some(it =>
-            Math.abs(it.z - trolley.position.z) < 12.5 &&
+          const atCrossStreet = state.branchMode || intersections.some(it =>
+            Math.abs(it.z - trolley.position.z) < 22.0 &&
             Math.abs(state.heading) > 0.22
           );
-          const roadMinX = atCrossStreet ? -34.0 : -5.45;
-          const roadMaxX = atCrossStreet ? 34.0 : -1.55;
+          const roadMinX = state.branchMode ? -88.0 : (atCrossStreet ? -84.0 : -5.45);
+          const roadMaxX = state.branchMode ? 88.0 : (atCrossStreet ? 84.0 : -1.55);
           trolley.position.x = Math.max(roadMinX, Math.min(roadMaxX, nextX));
+          if (state.branchMode && state.branchIntersectionZ !== null) {
+            const branchLaneZ = state.branchIntersectionZ + state.branchDirection * 3.5;
+            const laneCorrection = (branchLaneZ - trolley.position.z) * Math.min(1, dt * 1.35);
+            trolley.position.z += Math.max(-0.9 * dt, Math.min(0.9 * dt, laneCorrection));
+          }
           trolley.rotation.y = state.heading;
           trolley.updateMatrixWorld();
 
           audio.updateMotor(Math.abs(state.speed), controls.gas && state.polesRaised);
 
           // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
-          const turningOnBranch = intersections.some(it =>
-            Math.abs(it.z - trolley.position.z) < 12.0 && Math.abs(Math.sin(state.heading)) > 0.72
+          const turningOnBranch = state.branchMode || intersections.some(it =>
+            Math.abs(it.z - trolley.position.z) < 24.0 &&
+            state.wireSwitch !== 0 && Math.abs(Math.sin(state.heading)) > 0.38
           );
           const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
           if (state.polesRaised && !turningOnBranch &&
@@ -2849,8 +2948,9 @@
           let showArcSpark = false;
           polePivots.forEach((piv, idx) => {
             const laneOffset = idx === 0 ? -WIRE_SEP / 2 : WIRE_SEP / 2;
-            const onBranchWire = intersections.some(it =>
-              Math.abs(it.z - headWorld.z) < 12.0 && Math.abs(Math.sin(state.heading)) > 0.72
+            const onBranchWire = state.branchMode || intersections.some(it =>
+              Math.abs(it.z - headWorld.z) < 24.0 &&
+              state.wireSwitch !== 0 && Math.abs(Math.sin(state.heading)) > 0.38
             );
             const targetWorldX = onBranchWire
               ? headWorld.x + Math.sin(state.heading) * POLE_LEN * 0.92
@@ -3324,7 +3424,7 @@
 
           // Update Top/Bottom HUD & Dashboard Canvas
           const speedKmh = Math.abs(state.speed) * 3.6;
-          document.getElementById('hud-speed').textContent = String(Math.round(speedKmh));
+          document.getElementById('hud-speed').textContent = (state.speed < -0.05 ? '−' : '') + String(Math.round(speedKmh));
           const voltEl = document.getElementById('hud-volt');
           voltEl.textContent = state.polesRaised ? '600 V' : '0 V';
           voltEl.className = state.polesRaised
