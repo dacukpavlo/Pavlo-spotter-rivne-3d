@@ -853,19 +853,19 @@
               );
               door.position.set(facadeX, 1.08, z + 5.2);
               const signBoard = new THREE.Mesh(
-                new THREE.BoxGeometry(4.9, 0.92, 0.18),
-                new THREE.MeshLambertMaterial({ color: 0x1e3a8a, emissive: 0x172554 })
+                new THREE.BoxGeometry(6.6, 1.45, 0.24),
+                new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0x3f2a05 })
               );
-              signBoard.position.set(facadeX + side * 0.10, 3.05, z - 1.5);
+              signBoard.position.set(facadeX + side * 0.16, 4.25, z + 0.8);
               const shopSign = new THREE.Mesh(
-                new THREE.PlaneGeometry(4.55, 0.66),
+                new THREE.PlaneGeometry(6.15, 1.12),
                 new THREE.MeshBasicMaterial({
-                  map: makeTextTex('МАГАЗИН • РІВНЕ', '#1e3a8a', '#fef3c7', '900 30px Inter', 420, 72),
+                  map: makeTextTex('МАГАЗИН • РІВНЕ', '#1e3a8a', '#fef3c7', '900 38px Inter', 520, 100),
                   side: THREE.DoubleSide
                 })
               );
               shopSign.rotation.y = side < 0 ? Math.PI / 2 : -Math.PI / 2;
-              shopSign.position.set(facadeX + side * 0.205, 3.05, z - 1.5);
+              shopSign.position.set(facadeX + side * 0.31, 4.25, z + 0.8);
               scene.add(door, signBoard, shopSign);
             }
 
