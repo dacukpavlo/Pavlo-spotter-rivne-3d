@@ -2301,6 +2301,13 @@
           el.addEventListener('click', () => {
             if (performance.now() - lastPointerUpAt > 250) {
               tapAssist[keyName] = pulseForTap();
+              // Some embedded browsers dispatch click() without pointerdown/up.
+              // Give gas a small initial traction impulse so that activation is
+              // observable even when the host only sends a click event.
+              if (keyName === 'gas' && state.started && !state.gameOver &&
+                  state.camMode !== 3 && !state.doorsOpen && state.polesRaised) {
+                state.speed = Math.max(state.speed, 0.9);
+              }
             }
           });
         }
