@@ -2478,57 +2478,53 @@
 
           if (state.collisionCooldown > 0) state.collisionCooldown -= dt;
 
-          // Driving Physics (Smooth progressive throttle, clean stop-hold, self-aligning steering)
+          // Realistic, progressive trolleybus dynamics: gradual traction, controlled
+          // service braking and speed-sensitive steering (long wheelbase).
           const canDrive = state.started && !state.gameOver && state.camMode !== 3;
-          const maxForwardSpeed = 15.5; // ~56 km/h
+          const maxForwardSpeed = 13.9; // 50 km/h
           if (canDrive) {
             if (controls.gas && !state.doorsOpen && state.polesRaised) {
               state.brakeStopHold = 0;
-              const accelRate = state.speed < 2.5 ? 3.2 : 4.2;
+              const accelRate = state.speed < 2.5 ? 1.35 : 0.82;
               state.speed += accelRate * dt;
             } else if (controls.brake) {
-              if (state.speed > 0.08) {
-                state.speed = Math.max(0, state.speed - 12.5 * dt);
+              if (state.speed > 0.04) {
+                state.speed = Math.max(0, state.speed - 3.6 * dt);
                 state.brakeStopHold = 0;
               } else {
                 state.brakeStopHold += dt;
-                if (state.brakeStopHold > 0.55) {
-                  state.speed -= 2.6 * dt;
-                } else {
-                  state.speed = 0;
-                }
+                state.speed = state.brakeStopHold > 0.85
+                  ? Math.max(-1.25, state.speed - 0.75 * dt)
+                  : 0;
               }
             } else {
               state.brakeStopHold = 0;
-              state.speed *= Math.pow(0.48, dt);
-              if (Math.abs(state.speed) < 0.04) state.speed = 0;
+              state.speed *= Math.pow(0.82, dt);
+              if (Math.abs(state.speed) < 0.025) state.speed = 0;
             }
 
             if (state.doorsOpen && state.speed > 0) {
-              state.speed = Math.max(0, state.speed - 14 * dt);
+              state.speed = Math.max(0, state.speed - 4.2 * dt);
             }
-            if (!state.polesRaised && state.speed > 2.2) {
-              state.speed -= 3.5 * dt;
+            if (!state.polesRaised && state.speed > 1.0) {
+              state.speed = Math.max(0, state.speed - 1.5 * dt);
             }
-            state.speed = Math.max(-3.8, Math.min(maxForwardSpeed, state.speed));
+            state.speed = Math.max(-2.2, Math.min(maxForwardSpeed, state.speed));
 
             const steerDir = (controls.left ? 1 : 0) - (controls.right ? 1 : 0);
             if (steerDir !== 0) {
-              state.steer += (steerDir * 0.24 - state.steer) * Math.min(1, dt * 3.4);
+              state.steer += (steerDir - state.steer) * Math.min(1, dt * 1.9);
             } else {
-              state.steer *= Math.pow(0.06, dt);
-              if (Math.abs(state.steer) < 0.002) state.steer = 0;
+              state.steer *= Math.pow(0.10, dt);
+              if (Math.abs(state.steer) < 0.003) state.steer = 0;
             }
 
             if (Math.abs(state.speed) > 0.08) {
-              const turnFactor = (state.speed / 6.6) * Math.tan(state.steer);
-              state.heading += turnFactor * dt;
-              if (steerDir === 0) {
-                const alignStrength = Math.min(1.4, Math.abs(state.speed) * 0.14);
-                state.heading *= Math.pow(0.28, dt * alignStrength);
-                if (Math.abs(state.heading) < 0.002) state.heading = 0;
-              }
-              state.heading = Math.max(-0.42, Math.min(0.42, state.heading));
+              const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
+              const maxWheelAngle = 0.105 - speedRatio * 0.052;
+              const wheelAngle = state.steer * maxWheelAngle;
+              state.heading += (state.speed / 5.8) * Math.tan(wheelAngle) * dt;
+              state.heading = Math.max(-0.52, Math.min(0.52, state.heading));
             }
           } else if (state.camMode === 3) {
             // Walking on street
@@ -2551,7 +2547,9 @@
 
           // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
           const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
-          if (state.polesRaised && lateralOffsetFromRightWire > 3.1 && Math.abs(state.speed) > 2.5) {
+          if (state.polesRaised &&
+              (lateralOffsetFromRightWire > 1.35 || Math.abs(state.heading) > 0.34) &&
+              Math.abs(state.speed) > 5.5) {
             state.polesRaised = false;
             audio.playRelayClick();
             showToast('⚡ Штанги зіскочили з проводів через різкий маневр! Натисніть ⚡', true);
@@ -2706,8 +2704,10 @@
               }
             }
 
-            v.speed += (targetSpd - v.speed) * Math.min(1, dt * 4.5);
-            v.brakeMat.color.setHex(v.speed < v.baseSpeed * 0.5 ? 0xef4444 : 0x7f1d1d);
+            const speedDelta = targetSpd - v.speed;
+            const vehicleRate = speedDelta < 0 ? 2.8 : 1.05;
+            v.speed += Math.sign(speedDelta) * Math.min(Math.abs(speedDelta), vehicleRate * dt);
+            v.brakeMat.color.setHex(v.speed < v.baseSpeed * 0.72 ? 0xef4444 : 0x7f1d1d);
 
             if (v.isOncoming) {
               v.mesh.position.z -= v.speed * dt;
@@ -2872,11 +2872,12 @@
           }
 
           // Steering, Driver Kolya Wave, Wipers & Wheels
-          steerFL.rotation.y = state.steer;
-          steerFR.rotation.y = state.steer;
-          steerWheel.rotation.z = -state.steer * 5.2;
+          const steeringVisualAngle = state.steer * 0.10;
+          steerFL.rotation.y = steeringVisualAngle;
+          steerFR.rotation.y = steeringVisualAngle;
+          steerWheel.rotation.z = -state.steer * 2.8;
           if (driverKolya.userData.headGroup) {
-            driverKolya.userData.headGroup.rotation.y = state.steer * 0.45;
+            driverKolya.userData.headGroup.rotation.y = state.steer * 0.18;
           }
           if (state.kolyaWaveTimer > 0) {
             state.kolyaWaveTimer -= dt;
