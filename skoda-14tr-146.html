@@ -2264,19 +2264,30 @@
         // =========================================================================
         // 11. INPUT BINDINGS (MULTITOUCH PEDALS, VIRTUAL JOYSTICK, DRAG LOOK, KEYS)
         // =========================================================================
+        const tapAssist = { gas: 0, brake: 0, left: 0, right: 0 };
         function bindHoldButton(el, keyName) {
           if (!el) return;
+          let pressedAt = 0;
           const down = (e) => {
             e.preventDefault();
             try { audio.init(); } catch (err) {}
+            pressedAt = performance.now();
+            tapAssist[keyName] = 0;
             controls[keyName] = true;
             el.classList.add('pressed');
-            // Keep receiving pointer-up even if the finger slides off the pedal.
             try { el.setPointerCapture(e.pointerId); } catch (err) {}
           };
           const up = (e) => {
             if (e) e.preventDefault();
+            const heldFor = pressedAt ? performance.now() - pressedAt : 999;
             controls[keyName] = false;
+            // Touchscreens and some browsers synthesize a very short tap instead of
+            // a continuous hold. Give that tap a small, bounded control pulse.
+            if (heldFor < 180) {
+              tapAssist[keyName] = keyName === 'gas' ? 0.85 :
+                keyName === 'brake' ? 0.45 : 0.22;
+            }
+            pressedAt = 0;
             el.classList.remove('pressed');
           };
           el.addEventListener('pointerdown', down);
@@ -2471,6 +2482,13 @@
         let dashTick = 0;
 
         function updateSimulation(dt, now) {
+          // Consume short-tap assistance in the same frame loop as normal held input.
+          for (const keyName of ['gas', 'brake', 'left', 'right']) {
+            if (tapAssist[keyName] > 0) {
+              tapAssist[keyName] = Math.max(0, tapAssist[keyName] - dt);
+              controls[keyName] = true;
+            }
+          }
           if (toastTimer > 0) {
             toastTimer -= dt;
             if (toastTimer <= 0) {
