@@ -2703,7 +2703,7 @@
           polePivots.forEach((piv, idx) => {
             const laneOffset = idx === 0 ? -WIRE_SEP / 2 : WIRE_SEP / 2;
             const onBranchWire = intersections.some(it =>
-              Math.abs(it.z - headWorld.z) < 12.0 && Math.abs(state.heading) > 0.62
+              Math.abs(it.z - headWorld.z) < 12.0 && Math.abs(Math.sin(state.heading)) > 0.72
             );
             const targetWorldX = onBranchWire
               ? headWorld.x + Math.sin(state.heading) * POLE_LEN * 0.92
