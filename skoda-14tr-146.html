@@ -2271,6 +2271,8 @@
             try { audio.init(); } catch (err) {}
             controls[keyName] = true;
             el.classList.add('pressed');
+            // Keep receiving pointer-up even if the finger slides off the pedal.
+            try { el.setPointerCapture(e.pointerId); } catch (err) {}
           };
           const up = (e) => {
             if (e) e.preventDefault();
@@ -2280,7 +2282,7 @@
           el.addEventListener('pointerdown', down);
           el.addEventListener('pointerup', up);
           el.addEventListener('pointercancel', up);
-          el.addEventListener('pointerleave', up);
+          el.addEventListener('lostpointercapture', up);
         }
 
         bindHoldButton(document.getElementById('btn-gas'), 'gas');
@@ -2427,10 +2429,10 @@
         window.addEventListener('keydown', e => {
           if (state.gameOver) return;
           const k = e.key.toLowerCase();
-          if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') controls.gas = true;
-          if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') controls.brake = true;
-          if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') controls.left = true;
-          if (k === 'd' || k === 'в' || e.key === 'ArrowRight') controls.right = true;
+          if (k === 'w' || k === 'ц' || e.key === 'ArrowUp') { controls.gas = true; e.preventDefault(); }
+          if (k === 's' || k === 'і' || k === 'ы' || e.key === 'ArrowDown' || e.code === 'Space') { controls.brake = true; e.preventDefault(); }
+          if (k === 'a' || k === 'ф' || e.key === 'ArrowLeft') { controls.left = true; e.preventDefault(); }
+          if (k === 'd' || k === 'в' || e.key === 'ArrowRight') { controls.right = true; e.preventDefault(); }
           if ((k === 'e' || k === 'у') && !e.repeat) toggleDoors();
           if ((k === 'l' || k === 'д') && !e.repeat) toggleLights();
           if ((k === 'f' || k === 'а') && !e.repeat) flashHighBeams();
@@ -2704,8 +2706,13 @@
 
             // Keep safe distance from player if in same lane ahead
             if (!v.isOncoming) {
+              // Same-lane traffic must queue behind a stopped or slower trolleybus.
+              // Keep a generous gap so AI vehicles cannot roll into the rear bumper.
               const distToPlayer = trolley.position.z - v.mesh.position.z;
-              if (distToPlayer > 0 && distToPlayer < 22) targetSpd = 0;
+              const safeGap = 30 + v.halfLen;
+              if (distToPlayer > 0 && distToPlayer < safeGap) {
+                targetSpd = Math.min(targetSpd, Math.max(0, state.speed - 0.8));
+              }
             }
 
             // Keep distance from other vehicles in same lane
@@ -2772,8 +2779,13 @@
             if (!state.gameOver && state.started && state.collisionCooldown <= 0) {
               const dx = Math.abs(v.mesh.position.x - trolley.position.x);
               const dz = Math.abs(v.mesh.position.z - trolley.position.z);
-              if (dx < 2.15 && dz < fZ + v.halfLen - 0.35) {
-                state.collisionCooldown = 3.5;
+              const longitudinalContact = dz < fZ + v.halfLen - 0.35;
+              const lateralContact = dx < 2.15;
+              // Ignore a single overlapping frame caused by traffic recycling; require
+              // the vehicles to be genuinely close and moving into the contact zone.
+              if (lateralContact && longitudinalContact && dz < 5.8 &&
+                  (Math.abs(state.speed) > 0.8 || v.speed > 1.2)) {
+                state.collisionCooldown = 4.5;
                 state.speed = 0;
                 issueFine('Зіткнення (ДТП) із міським транспортом', 1700, 2, true, false);
               }
