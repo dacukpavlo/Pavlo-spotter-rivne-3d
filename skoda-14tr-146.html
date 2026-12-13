@@ -2521,11 +2521,22 @@
 
             if (Math.abs(state.speed) > 0.08) {
               const speedRatio = Math.min(1, Math.abs(state.speed) / maxForwardSpeed);
-              const maxWheelAngle = 0.105 - speedRatio * 0.052;
+              // A long trolleybus has a modest steering lock; reduce it as speed rises.
+              const maxWheelAngle = 0.085 - speedRatio * 0.040;
               const wheelAngle = state.steer * maxWheelAngle;
-              state.heading += (state.speed / 5.8) * Math.tan(wheelAngle) * dt;
-              state.heading = Math.max(-0.52, Math.min(0.52, state.heading));
+              const yawRate = (state.speed / 6.2) * Math.tan(wheelAngle);
+              state.heading += yawRate * dt;
             }
+
+            // Gentle lane-keeping when the driver releases the steering control.
+            // This avoids the bus drifting into the road edge while never snapping
+            // its heading or position back in one frame.
+            if (steerDir === 0 && Math.abs(state.speed) > 0.5) {
+              const laneError = trolley.position.x - (-3.5);
+              const correction = -state.heading * 0.72 + laneError * 0.035;
+              state.heading += correction * dt;
+            }
+            state.heading = Math.max(-0.30, Math.min(0.30, state.heading));
           } else if (state.camMode === 3) {
             // Walking on street
             state.speed = 0;
@@ -2537,9 +2548,12 @@
             state.walkerPos.x = Math.max(-12.0, Math.min(12.0, state.walkerPos.x));
           }
 
-          trolley.position.x += -Math.sin(state.heading) * state.speed * dt;
+          const nextX = trolley.position.x - Math.sin(state.heading) * state.speed * dt;
           trolley.position.z += Math.cos(state.heading) * state.speed * dt;
-          trolley.position.x = Math.max(-5.65, Math.min(5.65, trolley.position.x));
+          // Soft road-edge limit: ease the vehicle away from the curb instead of
+          // clamping its position abruptly, which used to feel like a collision.
+          const roadMinX = -5.45, roadMaxX = -1.55;
+          trolley.position.x = Math.max(roadMinX, Math.min(roadMaxX, nextX));
           trolley.rotation.y = state.heading;
           trolley.updateMatrixWorld();
 
@@ -2548,8 +2562,8 @@
           // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
           const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
           if (state.polesRaised &&
-              (lateralOffsetFromRightWire > 1.35 || Math.abs(state.heading) > 0.34) &&
-              Math.abs(state.speed) > 5.5) {
+              (lateralOffsetFromRightWire > 2.05 || Math.abs(state.heading) > 0.48) &&
+              Math.abs(state.speed) > 7.5) {
             state.polesRaised = false;
             audio.playRelayClick();
             showToast('⚡ Штанги зіскочили з проводів через різкий маневр! Натисніть ⚡', true);
@@ -2567,7 +2581,10 @@
             const raisedPitch = -Math.asin(Math.min(0.85, Math.max(0.1, (wireYAtHead - headWorld.y) / POLE_LEN)));
             const loweredPitch = -0.02;
             piv.rotation.x = loweredPitch + (raisedPitch - loweredPitch) * state.poleRaiseAmt;
-            piv.rotation.y = state.poleRaiseAmt * (-state.heading + Math.atan2(dx, POLE_LEN * 0.85));
+            // Smoothly keep each pole shoe aligned with its own contact wire.
+            const targetPoleYaw = -state.heading + Math.atan2(dx, POLE_LEN * 0.92);
+            const poleYaw = state.poleRaiseAmt * targetPoleYaw;
+            piv.rotation.y += (poleYaw - piv.rotation.y) * Math.min(1, dt * 5.5);
 
             const shoeWorld = new THREE.Vector3();
             poleShoeMeshes[idx].getWorldPosition(shoeWorld);
