@@ -2529,7 +2529,7 @@
             controls[keyName] = false;
             // Touchscreens and some browsers synthesize a very short tap instead of
             // a continuous hold. Give that tap a small, bounded control pulse.
-            if (heldFor < 180) {
+            if (heldFor < 450) {
               tapAssist[keyName] = pulseForTap();
             }
             pressedAt = 0;
@@ -2835,8 +2835,10 @@
             if (state.branchMode) {
               state.heading += (state.branchHeading - state.heading) * Math.min(1, dt * 1.8);
               state.steer = 0;
-              state.autoTurnSignal = state.branchDirection;
-              state.autoTurnSignalTimer = 0.8;
+              if (state.autoTurnSignalTimer > 0) {
+                state.autoTurnSignalTimer -= dt;
+                if (state.autoTurnSignalTimer <= 0) state.autoTurnSignal = 0;
+              }
             } else if (steerDir !== 0) {
               state.autoTurnSignal = steerDir;
               state.autoTurnSignalTimer = 2.4;
