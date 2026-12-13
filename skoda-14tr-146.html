@@ -2947,7 +2947,11 @@
               const dz = Math.abs(v.mesh.position.z - trolley.position.z);
               const longitudinalContact = dz < fZ + v.halfLen - 0.35;
               const lateralContact = dx < 2.15;
-              if (lateralContact && longitudinalContact && dz < 5.8) {
+              const relativeClosingSpeed = v.isOncoming
+                ? Math.abs(state.speed) + v.speed
+                : state.speed - v.speed;
+              if (lateralContact && longitudinalContact && dz < 5.8 &&
+                  relativeClosingSpeed > 1.4) {
                 state.collisionCooldown = 4.5;
                 state.speed = 0;
                 issueFine('Зіткнення (ДТП) із міським транспортом', 1700, 2, true, false);
@@ -2958,7 +2962,7 @@
           // Bus Stops: Sequential Alighting First, Then Boarding
           stopObjects.forEach(st => {
             const distZ = Math.abs(st.z - trolley.position.z);
-            const atStop = distZ < 11.0 && trolley.position.x < -2.8 && Math.abs(state.speed) < 0.8;
+            const atStop = distZ < 12.5 && trolley.position.x < -2.8 && Math.abs(state.speed) < 1.25;
             st.zoneMat.color.setHex(atStop ? 0x34d399 : 0x10b981);
 
             if (atStop && state.doorsOpen && !st.completed) {
