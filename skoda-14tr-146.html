@@ -2683,8 +2683,11 @@
           audio.updateMotor(Math.abs(state.speed), controls.gas && state.polesRaised);
 
           // Trolley Poles Tracking Overhead Contact Wires & Detachment Check
+          const turningOnBranch = intersections.some(it =>
+            Math.abs(it.z - trolley.position.z) < 8.0 && Math.abs(state.heading) > 0.62
+          );
           const lateralOffsetFromRightWire = Math.abs(trolley.position.x - (-3.5));
-          if (state.polesRaised &&
+          if (state.polesRaised && !turningOnBranch &&
               (lateralOffsetFromRightWire > 2.05 || Math.abs(state.heading) > 0.48) &&
               Math.abs(state.speed) > 7.5) {
             state.polesRaised = false;
@@ -2711,7 +2714,7 @@
             piv.rotation.x = loweredPitch + (raisedPitch - loweredPitch) * state.poleRaiseAmt;
             // The pole head swings from the north-south wire pair to the branch pair.
             const targetPoleYaw = onBranchWire
-              ? -state.heading
+              ? 0
               : -state.heading + Math.atan2(dx, POLE_LEN * 0.92);
             const poleYaw = state.poleRaiseAmt * targetPoleYaw;
             piv.rotation.y += (poleYaw - piv.rotation.y) * Math.min(1, dt * 5.5);
