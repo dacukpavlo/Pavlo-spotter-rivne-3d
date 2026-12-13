@@ -2284,7 +2284,7 @@
             // Touchscreens and some browsers synthesize a very short tap instead of
             // a continuous hold. Give that tap a small, bounded control pulse.
             if (heldFor < 180) {
-              tapAssist[keyName] = keyName === 'gas' ? 0.85 :
+              tapAssist[keyName] = keyName === 'gas' ? 2.4 :
                 keyName === 'brake' ? 0.45 : 0.22;
             }
             pressedAt = 0;
@@ -2509,7 +2509,7 @@
           if (canDrive) {
             if (controls.gas && !state.doorsOpen && state.polesRaised) {
               state.brakeStopHold = 0;
-              const accelRate = state.speed < 2.5 ? 1.35 : 0.82;
+              const accelRate = state.speed < 2.5 ? 1.55 : 1.05;
               state.speed += accelRate * dt;
             } else if (controls.brake) {
               if (state.speed > 0.04) {
