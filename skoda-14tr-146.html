@@ -2264,7 +2264,7 @@
         // =========================================================================
         // 11. INPUT BINDINGS (MULTITOUCH PEDALS, VIRTUAL JOYSTICK, DRAG LOOK, KEYS)
         // =========================================================================
-        const tapAssist = { gas: 0, brake: 0, left: 0, right: 0 };
+        const tapAssist = { gas: -1, brake: -1, left: -1, right: -1 };
         function bindHoldButton(el, keyName) {
           if (!el) return;
           let pressedAt = 0;
@@ -2272,7 +2272,7 @@
             e.preventDefault();
             try { audio.init(); } catch (err) {}
             pressedAt = performance.now();
-            tapAssist[keyName] = 0;
+            tapAssist[keyName] = -1;
             controls[keyName] = true;
             el.classList.add('pressed');
             try { el.setPointerCapture(e.pointerId); } catch (err) {}
@@ -2485,8 +2485,12 @@
           // Consume short-tap assistance in the same frame loop as normal held input.
           for (const keyName of ['gas', 'brake', 'left', 'right']) {
             if (tapAssist[keyName] > 0) {
-              tapAssist[keyName] = Math.max(0, tapAssist[keyName] - dt);
+              tapAssist[keyName] -= dt;
               controls[keyName] = true;
+              if (tapAssist[keyName] <= 0) {
+                tapAssist[keyName] = -1;
+                controls[keyName] = false;
+              }
             }
           }
           if (toastTimer > 0) {
