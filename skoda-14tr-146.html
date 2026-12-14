@@ -2929,11 +2929,17 @@
                 state.collisionCooldown = 1.2;
                 // If the player is stopped at a signal or stop, the AI vehicle is
                 // responsible: separate it from the trolleybus and do not issue a fine.
-                if (Math.abs(state.speed) <= 0.8) {
+                const playerStopped = Math.abs(state.speed) <= 0.8;
+                const aiCausedContact = v.isOncoming || v.speed > Math.abs(state.speed) + 1.2;
+                if (playerStopped || aiCausedContact) {
+                  // AI traffic yields and is moved clear. A stationary player or
+                  // an oncoming/faster AI vehicle must never cause a player fine.
                   v.mesh.position.z = trolley.position.z - (fZ + v.halfLen + 3.0);
                   v.speed = 0;
                   targetSpd = 0;
-                  showToast('🚦 Автотранспорт зупинено: ви стоїте, штрафу немає', false);
+                  showToast(playerStopped
+                    ? '🚦 Ви стоїте — автомобіль пропущено, штрафу немає'
+                    : '🚦 Автомобіль порушив дистанцію — штрафу немає', false);
                 } else {
                   state.speed = Math.max(0, state.speed * 0.35);
                   issueFine('Зіткнення з транспортом під час руху', 1700, 2, true, false);
