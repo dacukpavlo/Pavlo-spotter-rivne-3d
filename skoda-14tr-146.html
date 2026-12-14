@@ -2616,8 +2616,9 @@
             if (state.doorsOpen && state.speed > 0) {
               state.speed = Math.max(0, state.speed - 4.2 * dt);
             }
-            if (!state.polesRaised && state.speed > 1.0) {
-              state.speed = Math.max(0, state.speed - 1.5 * dt);
+            // Lowered trolley poles disconnect traction: the bus must coast to a stop.
+            if (!state.polesRaised && state.speed > 0) {
+              state.speed = Math.max(0, state.speed - 3.0 * dt);
             }
             state.speed = Math.max(-2.2, Math.min(maxForwardSpeed, state.speed));
 
@@ -2685,6 +2686,20 @@
           trolley.position.x = Math.max(roadMinX, Math.min(roadMaxX, nextX));
           trolley.rotation.y = state.heading;
           trolley.updateMatrixWorld();
+
+          // Animate physical mechanisms every frame (the target flags alone do not move meshes).
+          const poleTarget = state.polesRaised ? 1 : 0;
+          state.poleRaiseAmt += (poleTarget - state.poleRaiseAmt) * Math.min(1, dt * 1.8);
+          if (Math.abs(state.poleRaiseAmt - poleTarget) < 0.006) state.poleRaiseAmt = poleTarget;
+
+          const doorTarget = state.doorsOpen ? 1 : 0;
+          state.doorOpenAmt += (doorTarget - state.doorOpenAmt) * Math.min(1, dt * 3.2);
+          if (Math.abs(state.doorOpenAmt - doorTarget) < 0.006) state.doorOpenAmt = doorTarget;
+          // Three double-leaf doors fold outward; animate all three together.
+          doorLeafPairs.forEach(pair => {
+            pair.frontHinge.rotation.y = -0.92 * state.doorOpenAmt;
+            pair.rearHinge.rotation.y = 0.92 * state.doorOpenAmt;
+          });
 
           audio.updateMotor(Math.abs(state.speed), controls.gas && state.polesRaised);
 
