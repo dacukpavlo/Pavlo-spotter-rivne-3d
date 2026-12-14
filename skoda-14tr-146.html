@@ -74,7 +74,7 @@
         <div id="hud-route-badge" class="w-8 h-8 rounded-xl bg-white text-red-600 font-black text-lg flex items-center justify-center shrink-0 border-2 border-red-500 shadow">7</div>
         <div class="min-w-0">
           <div class="text-xs font-extrabold text-white truncate">Транспорт Рівного • Гра онлайн</div>
-          <div id="hud-stop-label" class="text-[11px] font-semibold text-amber-300 truncate">Зупинка: Льонокомбінат</div>
+          <div id="hud-stop-label" class="text-[11px] font-semibold text-amber-300 truncate">Зупинка: Ювілейне</div>
         </div>
       </div>
 
@@ -91,6 +91,7 @@
           <span>🛡️</span>
           <span id="hud-points" class="text-sky-300">0/5</span>
         </div>
+        <button id="btn-open-vector-mode" type="button" class="tap-btn px-2 py-1 rounded-xl bg-indigo-600 border border-indigo-300/60 text-[11px] font-extrabold text-white shadow" title="Векторна анімація та спотери">🎨 Вектор</button>
         <button id="btn-menu" type="button" class="tap-btn w-8 h-8 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold flex items-center justify-center shadow" aria-label="Меню">☰</button>
       </div>
     </div>
@@ -1529,15 +1530,15 @@
         const ROUTES = {
           7: {
             num: '7',
-            banner: 'ЛЬОНОКОМБІНАТ — ЮВІЛЕЙНИЙ',
+            banner: 'ЮВІЛЕЙНЕ — ПІВНІЧНИЙ — БОЯРКА',
             stops: [
-              { name: 'Льонокомбінат', z: 45 },
+              { name: 'Ювілейне (Кінцева)', z: 45 },
               { name: 'ТРЦ «Чайка»', z: 240 },
               { name: 'Автовокзал', z: 440 },
               { name: 'Театральна площа', z: 650 },
               { name: 'ЦУМ • Соборна', z: 870 },
               { name: 'Північний ринок', z: 1100 },
-              { name: 'Ювілейний (Кінцева)', z: 1340 }
+              { name: 'Боярка (Кінцева)', z: 1340 }
             ]
           },
           2: {
@@ -3207,5 +3208,87 @@
       }
     }
   </script>
+
+  <!-- Vector trolleybus / spotter mode -->
+  <div id="vector-modal" class="hidden fixed inset-0 z-[60] flex flex-col gap-2 p-3 bg-slate-950/95 backdrop-blur-md">
+    <div class="glass-hud rounded-2xl p-3 flex items-center justify-between gap-2">
+      <div class="min-w-0"><div id="vec-header-title" class="font-black text-sm">Векторна анімація: Škoda 14Tr №146</div><div class="text-[10px] text-sky-300">Ювілейне — Північний — Боярка • Спотери Рівного</div></div>
+      <div class="flex gap-1 items-center">
+        <button data-vbus="146" class="vec-bus-btn tap-btn px-2 py-1 rounded-lg bg-blue-600 text-xs font-black">146</button>
+        <button data-vbus="106" class="vec-bus-btn tap-btn px-2 py-1 rounded-lg bg-slate-800 text-xs font-black">106</button>
+        <button data-vbus="156" class="vec-bus-btn tap-btn px-2 py-1 rounded-lg bg-slate-800 text-xs font-black">156</button>
+        <button data-vbus="176" class="vec-bus-btn tap-btn px-2 py-1 rounded-lg bg-slate-800 text-xs font-black">176</button>
+        <button id="btn-close-vector" class="tap-btn px-2 py-1 rounded-lg bg-emerald-600 text-xs font-black">✕</button>
+      </div>
+    </div>
+    <div class="glass-hud rounded-2xl p-2">
+      <div class="flex justify-between text-xs font-extrabold mb-1"><span class="text-amber-300">📸 Знімки спотерів</span><span id="spotter-score-text">0 / 8</span></div>
+      <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div id="spotter-progress-bar" class="h-full bg-gradient-to-r from-amber-400 to-sky-400" style="width:0%"></div></div>
+      <div id="spotter-photos-strip" class="flex gap-2 overflow-x-auto min-h-12 items-center pt-2 text-xs text-slate-400">Спотери чекають на узбіччі…</div>
+    </div>
+    <div class="relative flex-1 min-h-0 rounded-3xl overflow-hidden border border-white/20 bg-slate-900">
+      <canvas id="vector-canvas" class="w-full h-full block"></canvas>
+      <div id="vector-flash-fx" class="hidden absolute inset-0 bg-white pointer-events-none"></div>
+      <div id="vector-status-pill" class="absolute top-2 left-1/2 -translate-x-1/2 glass-hud rounded-full px-3 py-1 text-[11px] font-bold whitespace-nowrap">🚎 №146 прямує до спотерів</div>
+    </div>
+    <div class="glass-hud rounded-2xl p-2 grid grid-cols-4 gap-2">
+      <button id="vec-btn-left" class="tap-btn rounded-xl bg-slate-800 p-2 text-xs font-black">◀ Лівий пов.</button>
+      <button id="vec-btn-flash" class="tap-btn rounded-xl bg-amber-500/30 p-2 text-xs font-black">🔦 Моргання</button>
+      <button id="vec-btn-horn" class="tap-btn rounded-xl bg-blue-600/30 p-2 text-xs font-black">📯 Бібіка</button>
+      <button id="vec-btn-right" class="tap-btn rounded-xl bg-slate-800 p-2 text-xs font-black">Правий пов. ▶</button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const modal=document.getElementById('vector-modal');
+  if(!modal) return;
+  const canvas=document.getElementById('vector-canvas'), ctx=canvas.getContext('2d');
+  let bus='146', phase=0, turn=0, flash=0, horn=0, shots=0, raf=0, last=0;
+  const names={146:'Škoda 14Tr №146',106:'Škoda 14Tr №106',156:'Škoda 14Tr №156',176:'Solaris 26Tr №176'};
+  function resize(){const r=canvas.getBoundingClientRect();const d=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,Math.floor(r.width*d));canvas.height=Math.max(1,Math.floor(r.height*d));ctx.setTransform(d,0,0,d,0,0);}
+  function draw(t){
+    const w=canvas.clientWidth,h=canvas.clientHeight;if(!w||!h)return;
+    ctx.clearRect(0,0,w,h);
+    const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#172554');sky.addColorStop(.65,'#334155');sky.addColorStop(1,'#64748b');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+    ctx.fillStyle='#1e293b';ctx.fillRect(0,h*.68,w,h*.32);
+    ctx.fillStyle='#475569';ctx.beginPath();ctx.moveTo(w*.25,h);ctx.lineTo(w*.43,h*.55);ctx.lineTo(w*.57,h*.55);ctx.lineTo(w*.78,h);ctx.fill();
+    for(let i=0;i<5;i++){let x=(i*91+((t*.035)%91))%w;ctx.fillStyle='#0f172a';ctx.fillRect(x,h*.43,24, h*.22);ctx.fillStyle='#fbbf24';ctx.fillRect(x+4,h*.47,5,8);}
+    // trolleybus moving toward the phone
+    const p=(Math.sin(t*.00065)+1)/2, scale=.48+p*.42, bw=Math.min(w*.58,210)*scale,bh=bw*.42,cx=w/2,cy=h*.68-p*h*.12;
+    ctx.save();ctx.translate(cx,cy);ctx.scale(scale,scale);
+    // trolley poles and wires
+    ctx.strokeStyle='#e2e8f0';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-36,-bh-48);ctx.lineTo(-12,-bh-8);ctx.moveTo(34,-bh-48);ctx.lineTo(12,-bh-8);ctx.stroke();
+    ctx.strokeStyle='#cbd5e1';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-90,-bh-52);ctx.lineTo(90,-bh-52);ctx.stroke();
+    // body
+    ctx.fillStyle='#f1e5c8';ctx.beginPath();ctx.roundRect(-bw/2,-bh,bw,bh,12);ctx.fill();
+    ctx.fillStyle='#1763a6';ctx.fillRect(-bw/2,-bh*.48,bw,bh*.48);
+    ctx.fillStyle='#b9e5f5';ctx.fillRect(-bw*.39,-bh*.88,bw*.78,bh*.32);
+    ctx.fillStyle='#0f172a';ctx.fillRect(-bw*.07,-bh*.86,bw*.14,bh*.28);
+    ctx.fillStyle='#dc2626';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.fillText(bus,bw*.29,-bh*.55);
+    ctx.fillStyle='#fbbf24';ctx.beginPath();ctx.arc(-bw*.39,-bh*.2,5,0,Math.PI*2);ctx.arc(bw*.39,-bh*.2,5,0,Math.PI*2);ctx.fill();
+    if(flash>0&&Math.floor(t/100)%2===0){ctx.fillStyle='rgba(255,255,220,.85)';ctx.fillRect(-bw*.46,-bh*.22,12,8);ctx.fillRect(bw*.4,-bh*.22,12,8);}
+    if(turn!==0&&Math.floor(t/350)%2===0){ctx.fillStyle='#f59e0b';ctx.fillRect(turn<0?-bw*.49:bw*.4,-bh*.25,12,8);}
+    ctx.fillStyle='#111827';ctx.beginPath();ctx.ellipse(-bw*.31,0,13,8,0,0,Math.PI*2);ctx.ellipse(bw*.31,0,13,8,0,0,Math.PI*2);ctx.fill();
+    ctx.restore();
+    // spotters
+    for(let i=0;i<8;i++){const x=w*(.07+i*.123), y=h*.72;ctx.fillStyle=i<shots?'#fbbf24':'#e2e8f0';ctx.beginPath();ctx.arc(x,y-10,5,0,Math.PI*2);ctx.fill();ctx.fillStyle=i<shots?'#b45309':'#2563eb';ctx.fillRect(x-4,y-5,8,17);ctx.fillStyle='#fff';ctx.fillRect(x+5,y-5,7,5);}
+    ctx.fillStyle='#fff';ctx.font='bold 11px sans-serif';ctx.textAlign='left';ctx.fillText('СПОТЕРИ • РІВНЕ',10,h-12);
+    phase=t;raf=requestAnimationFrame(draw);
+  }
+  function snap(label){if(shots>=8)return;shots++;document.getElementById('spotter-score-text').textContent=shots+' / 8';document.getElementById('spotter-progress-bar').style.width=(shots/8*100)+'%';const img=document.createElement('img');img.alt='Фото спотера';img.className='w-12 h-9 object-cover rounded-lg border border-amber-300 shrink-0';try{img.src=canvas.toDataURL('image/png');}catch(e){}const strip=document.getElementById('spotter-photos-strip');if(shots===1)strip.textContent='';strip.appendChild(img);document.getElementById('vector-status-pill').textContent='📸 Спотер зробив знімок: '+label;}
+  function open(){modal.classList.remove('hidden');resize();if(!raf)raf=requestAnimationFrame(draw);}
+  function close(){modal.classList.add('hidden');if(raf)cancelAnimationFrame(raf);raf=0;}
+  document.getElementById('btn-open-vector-mode')?.addEventListener('click',open);
+  document.getElementById('btn-close-vector')?.addEventListener('click',close);
+  window.addEventListener('resize',()=>{if(!modal.classList.contains('hidden'))resize();});
+  document.querySelectorAll('.vec-bus-btn').forEach(b=>b.addEventListener('click',()=>{bus=b.dataset.vbus;document.getElementById('vec-header-title').textContent='Векторна анімація: '+names[bus];document.getElementById('vector-status-pill').textContent='🚎 №'+bus+' прямує до спотерів';}));
+  document.getElementById('vec-btn-left').addEventListener('click',()=>{turn=-1;snap('лівий поворотник');});
+  document.getElementById('vec-btn-right').addEventListener('click',()=>{turn=1;snap('правий поворотник');});
+  document.getElementById('vec-btn-flash').addEventListener('click',()=>{flash=1.2;document.getElementById('btn-flash')?.click();const fx=document.getElementById('vector-flash-fx');fx.classList.remove('hidden');setTimeout(()=>fx.classList.add('hidden'),180);snap('моргання фарами');});
+  document.getElementById('vec-btn-horn').addEventListener('click',()=>{document.getElementById('btn-horn')?.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}));setTimeout(()=>document.getElementById('btn-horn')?.dispatchEvent(new PointerEvent('pointerup',{bubbles:true})),280);snap('сигнал');});
+  setInterval(()=>{if(flash>0)flash-=.1;},100);
+})();
+</script>
 </body>
 </html>
