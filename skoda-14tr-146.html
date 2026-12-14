@@ -2846,9 +2846,13 @@
               // Same-lane traffic must queue behind a stopped or slower trolleybus.
               // Keep a generous gap so AI vehicles cannot roll into the rear bumper.
               const distToPlayer = trolley.position.z - v.mesh.position.z;
-              const safeGap = 24 + v.halfLen;
+              const safeGap = 32 + v.halfLen;
               if (distToPlayer > 0 && distToPlayer < safeGap) {
-                targetSpd = Math.min(targetSpd, Math.max(0, state.speed - 0.8));
+                // Queue fully behind a stopped trolleybus; never let AI traffic roll
+                // into the rear bumper while passengers are boarding or at a red light.
+                const desiredFollowSpeed = Math.max(0, state.speed - (state.speed < 1.0 ? 1.2 : 0.8));
+                targetSpd = Math.min(targetSpd, desiredFollowSpeed);
+                if (distToPlayer < 13 + v.halfLen && state.speed < 0.8) targetSpd = 0;
               }
             }
 
@@ -2922,9 +2926,18 @@
               // the vehicles to be genuinely close and moving into the contact zone.
               if (lateralContact && longitudinalContact && dz < 5.8 &&
                   (Math.abs(state.speed) > 0.8 || v.speed > 1.2)) {
-                state.collisionCooldown = 4.5;
-                state.speed = 0;
-                issueFine('Зіткнення (ДТП) із міським транспортом', 1700, 2, true, false);
+                state.collisionCooldown = 1.2;
+                // If the player is stopped at a signal or stop, the AI vehicle is
+                // responsible: separate it from the trolleybus and do not issue a fine.
+                if (Math.abs(state.speed) <= 0.8) {
+                  v.mesh.position.z = trolley.position.z - (fZ + v.halfLen + 3.0);
+                  v.speed = 0;
+                  targetSpd = 0;
+                  showToast('🚦 Автотранспорт зупинено: ви стоїте, штрафу немає', false);
+                } else {
+                  state.speed = Math.max(0, state.speed * 0.35);
+                  issueFine('Зіткнення з транспортом під час руху', 1700, 2, true, false);
+                }
               }
             }
           });
